@@ -1,0 +1,24 @@
+# Ralph Progress Log
+Started: Wed, Jan 21, 2026 11:28:59 PM
+---
+
+## Codebase Patterns
+- E2E tests use Playwright and require dev server running on localhost:3000
+- Playwright config auto-starts dev server via `webServer` config in playwright.config.ts
+- Screenshots saved to test-evidence/ directory with naming convention: ##-feature-name.png
+- E2E test files go in e2e/*.spec.ts
+
+---
+
+## 2026-01-22 - US-001
+- Verified discovery flow E2E test is complete
+- Files verified:
+  - e2e/discovery-flow.spec.ts (3 tests: app load, send message, progress indicators)
+  - test-evidence/02-discovery-flow.png (236KB screenshot)
+  - playwright.config.ts (configured with webServer auto-start)
+- Typecheck passes (no errors)
+- **Learnings for future iterations:**
+  - E2E tests require running dev server (playwright.config.ts handles this automatically)
+  - Test evidence screenshots named with ## prefix for ordering
+  - Playwright tests use `getByRole`, `getByPlaceholder`, `getByText` for accessible selectors
+---

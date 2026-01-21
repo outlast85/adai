@@ -1,0 +1,303 @@
+{
+  "project": "ADAI",
+  "branchName": "ralph/adai-remaining-improvements",
+  "description": "Complete remaining ADAI improvements: E2E tests, UX improvements, and documentation",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "E2E test - Discovery flow (finish)",
+      "description": "As a developer, I need to complete the discovery flow E2E test with screenshot evidence.",
+      "acceptanceCriteria": [
+        "Take screenshot and save to test-evidence/02-discovery-flow.png",
+        "npm run test:e2e e2e/discovery-flow.spec.ts passes",
+        "Typecheck passes"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": "Test file e2e/discovery-flow.spec.ts complete with 3 tests. Screenshot at test-evidence/02-discovery-flow.png (236KB). Typecheck passes. E2E requires running dev server."
+    },
+    {
+      "id": "US-002",
+      "title": "E2E test - Creative brief review",
+      "description": "As a developer, I need E2E tests verifying the creative brief review stage works correctly.",
+      "acceptanceCriteria": [
+        "Create e2e/creative-brief.spec.ts",
+        "Test: After sufficient discovery messages, Creative Brief section appears",
+        "Test: Brief displays brand name, product/service, and target audience fields",
+        "Test: User can approve the brief",
+        "Take screenshot to test-evidence/03-creative-brief.png",
+        "npm run test:e2e e2e/creative-brief.spec.ts passes",
+        "Typecheck passes"
+      ],
+      "priority": 2,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-003",
+      "title": "E2E test - Scenario generation",
+      "description": "As a developer, I need E2E tests verifying scenario generation displays 3 cards correctly.",
+      "acceptanceCriteria": [
+        "Create e2e/scenario-generation.spec.ts",
+        "Test: Loading state shows during scenario generation",
+        "Test: 3 scenario cards appear with title, description, and word count badge",
+        "Take screenshot to test-evidence/04-scenario-generation.png",
+        "npm run test:e2e e2e/scenario-generation.spec.ts passes",
+        "Typecheck passes"
+      ],
+      "priority": 3,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-004",
+      "title": "E2E test - Scenario selection",
+      "description": "As a developer, I need E2E tests verifying scenario selection and transition to production stage.",
+      "acceptanceCriteria": [
+        "Create e2e/scenario-selection.spec.ts",
+        "Test: User can click a scenario card to select it",
+        "Test: Selected scenario shows visual highlight",
+        "Test: Selection triggers transition to production stage",
+        "Take screenshot to test-evidence/05-scenario-selection.png",
+        "npm run test:e2e e2e/scenario-selection.spec.ts passes",
+        "Typecheck passes"
+      ],
+      "priority": 4,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-005",
+      "title": "E2E test - Production prompt",
+      "description": "As a developer, I need E2E tests verifying production prompt generation and Generate Video button.",
+      "acceptanceCriteria": [
+        "Create e2e/production-prompt.spec.ts",
+        "Test: After scenario selection, production prompt starts generating",
+        "Test: Production prompt text appears (Carmen's output)",
+        "Test: Generate Video button becomes visible",
+        "Take screenshot to test-evidence/06-production-prompt.png",
+        "npm run test:e2e e2e/production-prompt.spec.ts passes",
+        "Typecheck passes"
+      ],
+      "priority": 5,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-006",
+      "title": "E2E test - Image upload",
+      "description": "As a developer, I need E2E tests verifying image upload, cropping, and role selection.",
+      "acceptanceCriteria": [
+        "Create e2e/image-upload.spec.ts",
+        "Test: File input accepts image upload from e2e/fixtures/test-image.jpg",
+        "Test: After upload, crop interface appears with aspect ratio buttons",
+        "Test: Apply Crop button saves the cropped image",
+        "Test: Role dropdown allows selection (reference, first_frame, end_frame)",
+        "Test: Image counter shows 1/4 after first upload",
+        "Take screenshot to test-evidence/07-image-upload.png",
+        "npm run test:e2e e2e/image-upload.spec.ts passes",
+        "Typecheck passes"
+      ],
+      "priority": 6,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-007",
+      "title": "E2E test - Video generation",
+      "description": "As a developer, I need E2E tests verifying video generation flow and player display.",
+      "acceptanceCriteria": [
+        "Create e2e/video-generation.spec.ts",
+        "Test: Clicking Generate Video button starts generation",
+        "Test: Progress indicator appears showing status",
+        "Test: On completion, video player component appears",
+        "Take screenshot to test-evidence/08-video-generation.png",
+        "npm run test:e2e e2e/video-generation.spec.ts passes",
+        "Typecheck passes"
+      ],
+      "priority": 7,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-008",
+      "title": "E2E test - Error handling",
+      "description": "As a developer, I need E2E tests verifying error handling and recovery.",
+      "acceptanceCriteria": [
+        "Create e2e/error-handling.spec.ts",
+        "Test: Network error during chat shows user-friendly error message",
+        "Test: User can recover/retry after error",
+        "Take screenshot to test-evidence/09-error-handling.png",
+        "npm run test:e2e e2e/error-handling.spec.ts passes",
+        "Typecheck passes"
+      ],
+      "priority": 8,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-009",
+      "title": "E2E test - Responsive layout",
+      "description": "As a developer, I need E2E tests verifying responsive layout at mobile, tablet, and desktop viewports.",
+      "acceptanceCriteria": [
+        "Create e2e/responsive.spec.ts",
+        "Test: Page renders correctly at mobile viewport (375x667)",
+        "Test: Page renders correctly at tablet viewport (768x1024)",
+        "Test: Page renders correctly at desktop viewport (1920x1080)",
+        "Test: Chat input remains usable at all sizes",
+        "Take screenshots at each size to test-evidence/10-responsive-*.png",
+        "npm run test:e2e e2e/responsive.spec.ts passes",
+        "Typecheck passes"
+      ],
+      "priority": 9,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-010",
+      "title": "Create Skeleton base components",
+      "description": "As a developer, I need reusable Skeleton loading components for consistent loading states.",
+      "acceptanceCriteria": [
+        "Create src/components/ui/Skeleton.tsx",
+        "Skeleton component with className prop using animate-pulse rounded-md bg-gray-200",
+        "SkeletonText component with lines prop (default 3), last line shorter (w-2/3)",
+        "Export both components",
+        "Typecheck passes"
+      ],
+      "priority": 10,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-011",
+      "title": "Create ScenarioCardSkeleton",
+      "description": "As a developer, I need a skeleton loading state that matches the ScenarioCard layout.",
+      "acceptanceCriteria": [
+        "Create src/components/scenarios/ScenarioCardSkeleton.tsx",
+        "Import Skeleton and SkeletonText from @/components/ui/Skeleton",
+        "ScenarioCardSkeleton matches ScenarioCard layout: title, concept, hook area, word count badge",
+        "ScenarioGridSkeleton renders 3 ScenarioCardSkeleton in a grid",
+        "Export both components",
+        "Typecheck passes"
+      ],
+      "priority": 11,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-012",
+      "title": "Integrate skeleton into scenario loading",
+      "description": "As a user, I want to see skeleton loading states instead of spinners during scenario generation.",
+      "acceptanceCriteria": [
+        "Import ScenarioGridSkeleton in the component that renders scenarios",
+        "When loading scenarios (isLoading && stage === 'scenario-generation'), show ScenarioGridSkeleton",
+        "Replace any existing spinner with the skeleton",
+        "Typecheck passes",
+        "npm test -- --run passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 12,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-013",
+      "title": "Add retry button for failed scenario generation",
+      "description": "As a user, I want a retry button when scenario generation fails so I can try again.",
+      "acceptanceCriteria": [
+        "Modify src/components/scenarios/ScenarioCardGrid.tsx",
+        "Add props: onRetry?: () => void and generationFailed?: boolean",
+        "When generationFailed is true, render error state with red background (bg-red-50 border-red-200)",
+        "Show error message text (text-red-600) and Try Again button if onRetry provided",
+        "Button styled: bg-red-600 text-white hover:bg-red-700 rounded-lg px-4 py-2",
+        "Typecheck passes"
+      ],
+      "priority": 13,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-014",
+      "title": "Add retry button for failed video generation",
+      "description": "As a user, I want a retry button when video generation fails so I can try again.",
+      "acceptanceCriteria": [
+        "Modify src/components/video/GenerationProgress.tsx",
+        "Add prop: onRetry?: () => void",
+        "When status === 'failed' and onRetry exists, show Retry Generation button",
+        "Button styled consistently with scenario retry button",
+        "Typecheck passes"
+      ],
+      "priority": 14,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-015",
+      "title": "Create RateLimitIndicator component",
+      "description": "As a user, I want to see how many video generations I have remaining.",
+      "acceptanceCriteria": [
+        "Create src/components/video/RateLimitIndicator.tsx",
+        "Props: remaining: number, limit: number, resetTime?: Date",
+        "Display: {remaining}/{limit} generations remaining",
+        "Text color: normal when > 2, yellow (text-amber-600) when <= 2, red (text-red-600) when 0",
+        "When exhausted and resetTime provided, show (resets in X minutes)",
+        "Typecheck passes"
+      ],
+      "priority": 15,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-016",
+      "title": "Parse rate limit headers in useVideoGeneration",
+      "description": "As a developer, I need to extract rate limit info from API response headers.",
+      "acceptanceCriteria": [
+        "Modify src/hooks/useVideoGeneration.ts",
+        "After fetch('/api/video/generate'), parse X-RateLimit-Remaining and X-RateLimit-Limit headers",
+        "Store in state: rateLimitInfo: { remaining: number, limit: number } | null",
+        "Export rateLimitInfo from the hook",
+        "Typecheck passes",
+        "npm test -- --run passes"
+      ],
+      "priority": 16,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-017",
+      "title": "Update CLAUDE.md with testing commands",
+      "description": "As a developer, I need documentation of all testing commands in CLAUDE.md.",
+      "acceptanceCriteria": [
+        "Add Testing section to CLAUDE.md if not exists",
+        "Document: npm test - Run unit tests in watch mode",
+        "Document: npm test -- --run - Run unit tests once",
+        "Document: npm run test:coverage - Run with coverage report",
+        "Document: npm run test:e2e - Run Playwright E2E tests",
+        "Document: npm run test:e2e:ui - Run E2E with interactive UI",
+        "Document: npm run test:e2e:debug - Debug E2E tests",
+        "Typecheck passes"
+      ],
+      "priority": 17,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-018",
+      "title": "Create testing strategy documentation",
+      "description": "As a developer, I need a testing strategy document for the project.",
+      "acceptanceCriteria": [
+        "Create docs/ directory if not exists",
+        "Create docs/testing-strategy.md",
+        "Document coverage goals: services 70%+, orchestration 80%+, components 60%+",
+        "Document test file naming: __tests__/*.test.ts adjacent to source",
+        "Document mock patterns: hoisted mocks, createMockStreamingResponse",
+        "Document E2E conventions: e2e/*.spec.ts, fixtures in e2e/fixtures/",
+        "Document screenshot evidence collection in test-evidence/",
+        "Typecheck passes"
+      ],
+      "priority": 18,
+      "passes": false,
+      "notes": ""
+    }
+  ]
+}
