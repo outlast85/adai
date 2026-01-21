@@ -30,8 +30,8 @@
         "Typecheck passes"
       ],
       "priority": 2,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Test file e2e/creative-brief.spec.ts exists with 3 tests: brief section display, fields verification, brief approval. Typecheck passes."
     },
     {
       "id": "US-003",
@@ -46,8 +46,8 @@
         "Typecheck passes"
       ],
       "priority": 3,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Test file e2e/scenario-generation.spec.ts created with 3 tests: loading state verification, 3 scenario cards with title/description/word count, grid layout verification. Typecheck passes."
     },
     {
       "id": "US-004",

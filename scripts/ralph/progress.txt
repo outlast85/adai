@@ -22,3 +22,20 @@ Started: Wed, Jan 21, 2026 11:28:59 PM
   - Test evidence screenshots named with ## prefix for ordering
   - Playwright tests use `getByRole`, `getByPlaceholder`, `getByText` for accessible selectors
 ---
+
+## 2026-01-22 - US-003
+- Created e2e/scenario-generation.spec.ts with 3 tests
+- Files changed:
+  - e2e/scenario-generation.spec.ts (new file)
+- Tests implemented:
+  1. Loading state during scenario generation (verifies spinner, blue container, "Generating... ~30 seconds" text)
+  2. 3 scenario cards with title, description, word count (verifies grid header, "3 options" text, Ad Script badges #1-3, Hook/CTA sections, word count badge in expanded script)
+  3. Grid layout verification (verifies grid CSS classes, clickable cards, revision request link)
+- Screenshot configured for test-evidence/04-scenario-generation.png
+- Typecheck passes
+- **Learnings for future iterations:**
+  - Scenario cards are in ScenarioCardGrid component, displayed only in `scenario-selection` stage
+  - Word count badge only visible after expanding the script (click "Show Full Script" button)
+  - Use `.filter({ hasText: ... })` to narrow down element selections
+  - Long E2E test suites need extended timeouts (5 minutes for multi-AI-response flows)
+---
