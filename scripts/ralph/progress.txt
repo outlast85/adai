@@ -7,6 +7,9 @@ Started: Wed, Jan 21, 2026 11:28:59 PM
 - Playwright config auto-starts dev server via `webServer` config in playwright.config.ts
 - Screenshots saved to test-evidence/ directory with naming convention: ##-feature-name.png
 - E2E test files go in e2e/*.spec.ts
+- AI-dependent tests may be flaky due to response variability - add retry logic with follow-up messages
+- Always wait for Send button to be enabled (not just textarea) before clicking
+- Use node node_modules/@playwright/test/cli.js directly for better output on Windows/Git Bash
 
 ---
 
@@ -38,4 +41,57 @@ Started: Wed, Jan 21, 2026 11:28:59 PM
   - Word count badge only visible after expanding the script (click "Show Full Script" button)
   - Use `.filter({ hasText: ... })` to narrow down element selections
   - Long E2E test suites need extended timeouts (5 minutes for multi-AI-response flows)
+---
+
+## 2026-01-22 - US-004
+- Created e2e/scenario-selection.spec.ts with 3 tests
+- Files changed:
+  - e2e/scenario-selection.spec.ts (new file)
+- Tests implemented:
+  1. Card selection - click scenario card to select it, verify border-blue-500 class and "Selected" indicator
+  2. Visual highlight - verify selected card has border-blue-500, bg-blue-50, ring-2, shadow-lg classes
+  3. Production stage transition - click "Continue with" button, verify transition to production-generation stage
+- Screenshot configured for test-evidence/05-scenario-selection.png
+- Typecheck passes
+- **Learnings for future iterations:**
+  - ScenarioCard component uses isSelected prop for visual highlight styling
+  - Selected card shows: border-blue-500, bg-blue-50, shadow-lg, ring-2, ring-blue-200
+  - "Continue with [title]" button only appears when a scenario is selected
+  - confirmScenario triggers transition from scenario-selection to production-generation stage
+  - Playwright `toHaveClass(/regex/)` for partial class matching
+---
+
+## 2026-01-22 - US-004 (improvement)
+- Improved e2e/scenario-selection.spec.ts robustness
+- Files changed:
+  - e2e/scenario-selection.spec.ts (improvements)
+- Changes:
+  - Added more comprehensive initial discovery message with brand details
+  - Wait for Send button to be enabled before clicking
+  - Added retry loop with follow-up messages for AI conversation variability
+  - Fixed production stage assertion to be more specific (heading selector)
+  - Added Generate Video button visibility check
+- **Learnings for future iterations:**
+  - AI conversation flow varies - tests need retry logic with follow-up messages
+  - Always wait for both textarea AND send button to be enabled before sending
+  - Use specific role selectors (getByRole('heading')) instead of loose text patterns
+  - AI service can return invalid JSON intermittently - E2E tests may be flaky
+---
+
+## 2026-01-22 - US-005
+- Created e2e/production-prompt.spec.ts with 3 tests
+- Files changed:
+  - e2e/production-prompt.spec.ts (new file)
+- Tests implemented:
+  1. Production prompt generation starts after scenario selection (verifies "Choose Your Ad Script" hidden, Carmen message visible)
+  2. Production prompt text displays (verifies editable textareas #production-prompt and #negative-prompt, char count badge /1700, Copy/Download buttons)
+  3. Generate Video button visible (verifies button enabled, "Generate AI Video" section header, "Reference Images (Optional)", "Next Steps" section)
+- Screenshot configured for test-evidence/06-production-prompt.png
+- Typecheck passes
+- **Learnings for future iterations:**
+  - ProductionPromptDisplay component has editable textareas with id="production-prompt" and id="negative-prompt"
+  - Char count displays as badge with "/1700" suffix for main prompt
+  - Production stage appears after clicking "Continue with" button from scenario selection
+  - Production prompt header is "Your Production Prompts" (h3 element)
+  - Generate Video button appears in "Generate AI Video" section
 ---
