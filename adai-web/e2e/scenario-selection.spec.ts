@@ -26,30 +26,53 @@ test.describe('Scenario Selection', () => {
       'It helps users track their workouts and nutrition with AI-powered personalized workout plans. ' +
       'Our target audience is health-conscious millennials aged 25-35 interested in fitness and wellness. ' +
       'We want to target TikTok with a fun, energetic tone. ' +
-      'Our main marketing goal is to increase app installs.'
+      'Our main marketing goal is to increase app installs. ' +
+      'Our brand uses blue and green colors with a modern, friendly feel. ' +
+      'The key benefit is personalized AI coaching that adapts to your progress.'
     );
-    await page.getByRole('button', { name: 'Send' }).click();
+    const sendButton = page.getByRole('button', { name: 'Send' });
+    await expect(sendButton).toBeEnabled({ timeout: 10000 });
+    await sendButton.click();
 
-    // Wait for the AI to process and respond
-    await expect(textarea).toBeEnabled({ timeout: 90000 });
-
-    // Check if we're already at brief-review (sometimes one message is enough)
+    // Wait for the Confirm button - keep checking until it appears
     const confirmButton = page.getByRole('button', { name: /Confirm.*Generate Ad Scripts/i });
 
-    // If not at brief-review yet, send a follow-up message
-    const isAtBriefReview = await confirmButton.isVisible().catch(() => false);
-    if (!isAtBriefReview) {
-      // Send additional context if needed
-      await textarea.fill(
-        'The unique selling point is our AI-powered personalized workout plans. ' +
-        'The value proposition is that users can achieve their fitness goals faster with smart tracking.'
-      );
-      await page.getByRole('button', { name: 'Send' }).click();
-      await expect(textarea).toBeEnabled({ timeout: 90000 });
+    // Additional follow-up messages if AI asks more questions
+    const followUpMessages = [
+      'Our brand guidelines include modern, minimalist design with blue (#3B82F6) as primary color. ' +
+      'The tone should be motivational and empowering. We want to highlight the AI coaching feature.',
+      'Yes, that all looks correct. Please proceed with creating the ad scripts.',
+      'Perfect, let\'s move forward with the creative brief as shown.'
+    ];
+
+    let followUpIndex = 0;
+    const maxAttempts = 4;
+
+    while (followUpIndex < maxAttempts) {
+      // Wait for either confirm button or textarea to be enabled
+      try {
+        await expect(confirmButton).toBeVisible({ timeout: 60000 });
+        break; // Found the button, exit loop
+      } catch {
+        // Button not found, check if we can send more messages
+        const isTextareaEnabled = await textarea.isEnabled().catch(() => false);
+        const isSendEnabled = await sendButton.isEnabled().catch(() => false);
+        if (isTextareaEnabled && isSendEnabled && followUpIndex < followUpMessages.length) {
+          await textarea.fill(followUpMessages[followUpIndex]);
+          await sendButton.click();
+          followUpIndex++;
+          // Wait a bit for response
+          await page.waitForTimeout(2000);
+        } else {
+          // Wait a bit more for the button
+          await page.waitForTimeout(5000);
+          followUpIndex++;
+        }
+      }
     }
 
-    // Wait for the Confirm button to appear
-    await expect(confirmButton).toBeVisible({ timeout: 120000 });
+    // Final wait for the Confirm button
+    await expect(confirmButton).toBeVisible({ timeout: 60000 });
 
     // Click confirm to start scenario generation
     await confirmButton.click();
@@ -146,8 +169,12 @@ test.describe('Scenario Selection', () => {
     await expect(carmenMessage).toBeVisible({ timeout: 30000 });
 
     // 3. Eventually the production prompt should appear (complete stage)
-    // Look for the production prompt display component indicators
-    const productionPromptHeader = page.getByText(/Production Prompt|Your AI Video Prompt|Generate Video/i);
+    // Look for the "Your Production Prompts" heading which indicates complete stage
+    const productionPromptHeader = page.getByRole('heading', { name: 'Your Production Prompts' });
     await expect(productionPromptHeader).toBeVisible({ timeout: 180000 });
+
+    // Verify Generate Video button is visible
+    const generateVideoButton = page.getByRole('button', { name: /Generate Video/i });
+    await expect(generateVideoButton).toBeVisible();
   });
 });
