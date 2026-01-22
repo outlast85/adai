@@ -11,6 +11,9 @@ Started: Wed, Jan 21, 2026 11:28:59 PM
 - Always wait for Send button to be enabled (not just textarea) before clicking
 - Use node node_modules/@playwright/test/cli.js directly for better output on Windows/Git Bash
 
+- Test fixtures go in e2e/fixtures/ directory (e.g., test-image.jpg)
+- Use sharp library to generate test images programmatically when ImageMagick is unavailable
+
 ---
 
 ## 2026-01-22 - US-001
@@ -94,4 +97,40 @@ Started: Wed, Jan 21, 2026 11:28:59 PM
   - Production stage appears after clicking "Continue with" button from scenario selection
   - Production prompt header is "Your Production Prompts" (h3 element)
   - Generate Video button appears in "Generate AI Video" section
+---
+
+## 2026-01-22 - US-006
+- Created e2e/image-upload.spec.ts with 5 tests
+- Files changed:
+  - e2e/image-upload.spec.ts (new file)
+  - e2e/fixtures/test-image.jpg (new file - 400x400 purple gradient, 4.5KB)
+- Tests implemented:
+  1. File input accepts image upload - verifies file input exists, uploads test-image.jpg, crop interface appears
+  2. Crop interface with aspect ratio buttons - verifies Free/1:1/16:9/9:16 buttons, ReactCrop image visible
+  3. Apply Crop saves image - clicks Apply Crop, verifies crop modal closes, image preview appears
+  4. Role selection buttons - verifies Reference/First Frame/End Frame buttons, role switching, bg-purple-600 for selected
+  5. Image counter shows 1/4 - verifies "Add another image (1/4)" text after upload
+- Screenshot configured for test-evidence/07-image-upload.png
+- Test fixture created using sharp library (node-based image generation)
+- Typecheck passes
+- **Learnings for future iterations:**
+  - ImageUploader component uses ReactCrop for cropping with aspect ratio presets
+  - Role buttons are toggle buttons with bg-purple-600 for selected state
+  - Image counter updates dynamically: "Add image" -> "Add another image (N/4)"
+  - Use sharp library to generate test images when ImageMagick is unavailable
+  - File input selector: input[type="file"][accept*="image"]
+  - Crop modal has "Crop Image" heading and "Apply Crop" / "Skip" / "Cancel" buttons
+---
+
+## 2026-01-22 - US-006 (improvement)
+- Improved e2e/image-upload.spec.ts robustness
+- Files changed:
+  - e2e/image-upload.spec.ts (improvements)
+- Changes:
+  - Wait for Send button to be enabled before clicking
+  - Check Send button is enabled in follow-up message loop
+- All 5 tests now pass consistently
+- Screenshot: test-evidence/07-image-upload.png (254KB)
+- **Learnings for future iterations:**
+  - Same Send button timing fix needed in all E2E tests that use getToProductionStage helper
 ---
