@@ -132,8 +132,8 @@
         "Typecheck passes"
       ],
       "priority": 8,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Test file e2e/error-handling.spec.ts created with 2 tests: network error shows ErrorToast ('Something went wrong' heading, error message in text-red-600), user can dismiss toast and retry (input remains functional, retry succeeds). Uses Playwright page.route() to simulate network failures. Screenshot at test-evidence/09-error-handling.png (60KB). Typecheck passes."
     },
     {
       "id": "US-009",
@@ -150,8 +150,8 @@
         "Typecheck passes"
       ],
       "priority": 9,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Test file e2e/responsive.spec.ts created with 4 tests: mobile viewport (375x667), tablet viewport (768x1024), desktop viewport (1920x1080), chat input usable at all sizes. Screenshots saved to test-evidence/10-responsive-*.png. Playwright config and E2E scripts added to package.json. Typecheck passes."
     },
     {
       "id": "US-010",

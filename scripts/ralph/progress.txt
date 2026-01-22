@@ -13,6 +13,9 @@ Started: Wed, Jan 21, 2026 11:28:59 PM
 
 - Test fixtures go in e2e/fixtures/ directory (e.g., test-image.jpg)
 - Use sharp library to generate test images programmatically when ImageMagick is unavailable
+- Use Playwright page.route() to simulate network errors: `page.route('**/api/chat', route => route.abort('failed'))`
+- adai-web-v2 has its own Playwright setup (separate from old adai): run from adai-web-v2/ directory
+- Use page.setViewportSize() for responsive layout testing at different viewport sizes
 
 ---
 
@@ -133,4 +136,64 @@ Started: Wed, Jan 21, 2026 11:28:59 PM
 - Screenshot: test-evidence/07-image-upload.png (254KB)
 - **Learnings for future iterations:**
   - Same Send button timing fix needed in all E2E tests that use getToProductionStage helper
+---
+
+## 2026-01-22 - US-007
+- Created e2e/video-generation.spec.ts with 3 tests
+- Files changed:
+  - e2e/video-generation.spec.ts (new file)
+- Tests implemented:
+  1. Video generation starts - clicks Generate Video button, verifies progress component appears with status text
+  2. Progress indicator - verifies spinner (animate-spin), progress bar (gradient), progress text, Cancel button
+  3. Video player on completion - verifies VideoPlayer component (bg-gray-900 rounded-xl), video element, play button, "Generate another video" link
+- Screenshot configured for test-evidence/08-video-generation.png
+- 10-minute timeout configured for video generation tests (can take 3-5 minutes)
+- Typecheck passes
+- **Learnings for future iterations:**
+  - GenerationProgress component has status labels: 'Ready', 'Queued', 'Generating video', 'Uploading to cloud', 'Complete', 'Failed'
+  - Progress component styled with: bg-gray-50 border border-gray-200 rounded-lg
+  - VideoPlayer component styled with: bg-gray-900 rounded-xl
+  - Video generation can take several minutes - use 10-minute timeout (600000ms)
+  - Handle both success and failure cases gracefully in tests
+---
+
+## 2026-01-22 - US-008
+- Created e2e/error-handling.spec.ts with 2 tests
+- Files changed:
+  - e2e/error-handling.spec.ts (new file)
+  - test-evidence/09-error-handling.png (screenshot, 60KB)
+- Tests implemented:
+  1. Network error shows user-friendly message - uses page.route() to abort /api/chat request, verifies ErrorToast appears with "Something went wrong" heading and error message in text-red-600
+  2. User can recover after error - dismisses toast via "Try again" button, verifies toast hidden, textarea functional, retry succeeds
+- Screenshot: test-evidence/09-error-handling.png (60KB)
+- Typecheck passes
+- **Learnings for future iterations:**
+  - ErrorToast component: positioned `fixed bottom-4 right-4`, styled with bg-red-50 border border-red-200
+  - ErrorToast has "Something went wrong" header (text-red-800) and error message (text-red-600)
+  - Use Playwright page.route() to intercept and abort network requests for testing errors
+  - After error, input stays cleared (message was sent) - need to fill textarea again before retry
+  - Error handling sets isStreaming: false, so Send button is only disabled due to empty input
+---
+
+## 2026-01-22 - US-009
+- Set up Playwright E2E testing infrastructure in adai-web-v2
+- Created e2e/responsive.spec.ts with 4 tests
+- Files changed:
+  - adai-web-v2/playwright.config.ts (new file - Playwright config)
+  - adai-web-v2/e2e/responsive.spec.ts (new file)
+  - adai-web-v2/package.json (added E2E scripts)
+  - adai-web-v2/test-evidence/ (new directory for screenshots)
+- Tests implemented:
+  1. Mobile viewport (375x667) - verifies app loads, chat visible, textarea enabled
+  2. Tablet viewport (768x1024) - verifies layout adjusts, textarea functional
+  3. Desktop viewport (1920x1080) - verifies full layout visible, all elements accessible
+  4. Chat input usable at all sizes - loops through all viewports, verifies fill/send works
+- Screenshots configured for test-evidence/10-responsive-*.png (mobile, tablet, desktop, input)
+- Added npm scripts: test:e2e, test:e2e:ui, test:e2e:debug
+- Typecheck passes
+- **Learnings for future iterations:**
+  - adai-web-v2 now has Playwright infrastructure separate from old adai
+  - Use page.setViewportSize() to test responsive layouts
+  - E2E tests should wait for heading and textarea to be visible/enabled before assertions
+  - Multiple viewport tests can share a single test by looping through viewport configs
 ---
