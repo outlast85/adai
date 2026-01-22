@@ -63,8 +63,8 @@
         "Typecheck passes"
       ],
       "priority": 4,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Test file e2e/scenario-selection.spec.ts created with 3 tests: card selection click, visual highlight verification (border-blue-500, bg-blue-50, ring-2, shadow-lg), production stage transition. Typecheck passes."
     },
     {
       "id": "US-005",
@@ -80,8 +80,8 @@
         "Typecheck passes"
       ],
       "priority": 5,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Test file e2e/production-prompt.spec.ts created with 3 tests: production prompt generation start, Carmen output display (editable textareas, char counts, Copy/Download buttons), Generate Video button visibility. Typecheck passes."
     },
     {
       "id": "US-006",
@@ -99,8 +99,8 @@
         "Typecheck passes"
       ],
       "priority": 6,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Test file e2e/image-upload.spec.ts created with 5 tests: file input upload, crop interface with aspect ratio buttons (Free/1:1/16:9/9:16), Apply Crop saves image, role selection buttons (Reference/First Frame/End Frame), image counter (1/4). Test fixture at e2e/fixtures/test-image.jpg (400x400 purple gradient). Typecheck passes. E2E tests depend on AI responses."
     },
     {
       "id": "US-007",
@@ -116,8 +116,8 @@
         "Typecheck passes"
       ],
       "priority": 7,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Test file e2e/video-generation.spec.ts created with 3 tests: video generation start (progress component visible, status text), progress indicator (spinner, progress bar, Cancel button), video player on completion (video element, play button, 'Generate another video' link). 10-minute timeout for video generation. Typecheck passes."
     },
     {
       "id": "US-008",
