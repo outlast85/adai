@@ -31,7 +31,9 @@ test.describe('Image Upload', () => {
       'Our brand uses blue and green colors with a modern, friendly feel. ' +
       'The key benefit is personalized AI coaching that adapts to your progress.'
     );
-    await page.getByRole('button', { name: 'Send' }).click();
+    const sendButton = page.getByRole('button', { name: 'Send' });
+    await expect(sendButton).toBeEnabled({ timeout: 10000 });
+    await sendButton.click();
 
     // Wait for the Confirm button - keep checking until it appears
     const confirmButton = page.getByRole('button', { name: /Confirm.*Generate Ad Scripts/i });
@@ -55,9 +57,10 @@ test.describe('Image Upload', () => {
       } catch {
         // Button not found, check if we can send more messages
         const isTextareaEnabled = await textarea.isEnabled().catch(() => false);
-        if (isTextareaEnabled && followUpIndex < followUpMessages.length) {
+        const isSendEnabled = await sendButton.isEnabled().catch(() => false);
+        if (isTextareaEnabled && isSendEnabled && followUpIndex < followUpMessages.length) {
           await textarea.fill(followUpMessages[followUpIndex]);
-          await page.getByRole('button', { name: 'Send' }).click();
+          await sendButton.click();
           followUpIndex++;
           // Wait a bit for response
           await page.waitForTimeout(2000);
