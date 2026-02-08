@@ -2,10 +2,10 @@
  * fal.ai Image Provider
  *
  * Uses fal.ai's Flux models for image generation.
- * Supports Flux Dev, Pro, and Schnell models.
+ * Supports Flux Dev, Pro, Schnell, and Nano Banana Pro models.
  */
 
-import * as fal from '@fal-ai/serverless-client';
+import { fal } from '@fal-ai/client';
 import type {
   ImageProvider,
   ImageGenerationOptions,
@@ -17,22 +17,36 @@ import type {
 // Model endpoint mappings
 const FAL_MODEL_ENDPOINTS: Record<FalModel, string> = {
   'flux-dev': 'fal-ai/flux/dev',
-  'flux-pro': 'fal-ai/flux-pro',
+  'flux-pro': 'fal-ai/flux-pro/v1.1',
   'flux-schnell': 'fal-ai/flux/schnell',
   'nano-banana-pro': 'fal-ai/nano-banana-pro',
   'recraft-v3': 'fal-ai/recraft/v3/text-to-image',
   'kling-v3': 'fal-ai/kling-image/v3/text-to-image',
 };
 
-// Default parameters per model
-const MODEL_DEFAULTS: Record<FalModel, { steps: number; guidance: number }> = {
+// Models that use the Nano Banana Pro API schema (aspect_ratio + resolution instead of image_size + steps)
+const NANO_BANANA_MODELS: Set<FalModel> = new Set(['nano-banana-pro']);
+
+// Default parameters for Flux-style models (nano-banana-pro doesn't use these)
+const FLUX_MODEL_DEFAULTS: Partial<Record<FalModel, { steps: number; guidance: number }>> = {
   'flux-dev': { steps: 28, guidance: 3.5 },
   'flux-pro': { steps: 25, guidance: 3.5 },
-  'flux-schnell': { steps: 4, guidance: 0 }, // Schnell doesn't use guidance
-  'nano-banana-pro': { steps: 25, guidance: 3.5 },
+  'flux-schnell': { steps: 4, guidance: 0 },
   'recraft-v3': { steps: 25, guidance: 3.5 },
   'kling-v3': { steps: 25, guidance: 3.5 },
 };
+
+/**
+ * Convert width/height to closest aspect ratio string for Nano Banana Pro
+ */
+function getAspectRatio(width: number, height: number): string {
+  const ratio = width / height;
+  if (ratio > 1.7) return '16:9';
+  if (ratio > 1.3) return '3:2';
+  if (ratio > 0.9) return '1:1';
+  if (ratio > 0.65) return '2:3';
+  return '9:16';
+}
 
 /**
  * fal.ai Image Provider implementation
@@ -54,7 +68,7 @@ export class FalImageProvider implements ImageProvider {
   }
 
   getAvailableModels(): ImageModel[] {
-    return ['nano-banana-pro', 'flux-dev', 'flux-pro', 'flux-schnell', 'recraft-v3', 'kling-v3'];
+    return ['flux-dev', 'flux-pro', 'flux-schnell', 'nano-banana-pro', 'recraft-v3', 'kling-v3'];
   }
 
   async generate(options: ImageGenerationOptions): Promise<ImageGenerationResult> {
@@ -62,9 +76,8 @@ export class FalImageProvider implements ImageProvider {
       throw new Error('fal.ai is not configured. Set FAL_KEY environment variable.');
     }
 
-    const model = (options.model as FalModel) || 'nano-banana-pro';
+    const model = (options.model as FalModel) || 'flux-dev';
     const endpoint = FAL_MODEL_ENDPOINTS[model];
-    const defaults = MODEL_DEFAULTS[model];
 
     if (!endpoint) {
       throw new Error(`Unknown fal.ai model: ${model}`);
@@ -77,8 +90,6 @@ export class FalImageProvider implements ImageProvider {
       height = 1360,
       seed,
       numImages = 1,
-      guidanceScale = defaults.guidance,
-      steps = defaults.steps,
     } = options;
 
     console.log(`[FalProvider] Generating image with ${model}:`, {
@@ -90,17 +101,13 @@ export class FalImageProvider implements ImageProvider {
     });
 
     try {
-      const result = await fal.subscribe(endpoint, {
-        input: {
-          prompt,
-          negative_prompt: negativePrompt,
-          image_size: { width, height },
-          seed,
-          num_images: numImages,
-          guidance_scale: guidanceScale,
-          num_inference_steps: steps,
-          enable_safety_checker: true,
-        },
+      // Build model-specific input parameters
+      const input = NANO_BANANA_MODELS.has(model)
+        ? buildNanoBananaInput(prompt, negativePrompt, width, height, seed, numImages)
+        : buildFluxInput(prompt, negativePrompt, width, height, seed, numImages, model, options);
+
+      const { data } = await fal.subscribe(endpoint, {
+        input,
         logs: true,
         onQueueUpdate: (update) => {
           if (update.status === 'IN_PROGRESS' && update.logs) {
@@ -111,7 +118,7 @@ export class FalImageProvider implements ImageProvider {
         },
       });
 
-      const typedResult = result as {
+      const typedResult = data as {
         images: Array<{
           url: string;
           width: number;
@@ -144,4 +151,53 @@ export class FalImageProvider implements ImageProvider {
       throw error;
     }
   }
+}
+
+/**
+ * Build input for Nano Banana Pro (uses aspect_ratio + resolution, not image_size + steps)
+ */
+function buildNanoBananaInput(
+  prompt: string,
+  negativePrompt: string | undefined,
+  width: number,
+  height: number,
+  seed: number | undefined,
+  numImages: number
+) {
+  return {
+    prompt,
+    negative_prompt: negativePrompt,
+    aspect_ratio: getAspectRatio(width, height),
+    resolution: '1K' as const,
+    output_format: 'png' as const,
+    seed,
+    num_images: numImages,
+    enable_safety_checker: true,
+  };
+}
+
+/**
+ * Build input for Flux-style models (uses image_size + steps + guidance)
+ */
+function buildFluxInput(
+  prompt: string,
+  negativePrompt: string | undefined,
+  width: number,
+  height: number,
+  seed: number | undefined,
+  numImages: number,
+  model: FalModel,
+  options: ImageGenerationOptions
+) {
+  const defaults = FLUX_MODEL_DEFAULTS[model] || { steps: 25, guidance: 3.5 };
+  return {
+    prompt,
+    negative_prompt: negativePrompt,
+    image_size: { width, height },
+    seed,
+    num_images: numImages,
+    guidance_scale: options.guidanceScale ?? defaults.guidance,
+    num_inference_steps: options.steps ?? defaults.steps,
+    enable_safety_checker: true,
+  };
 }

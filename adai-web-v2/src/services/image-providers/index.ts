@@ -115,11 +115,11 @@ export function getAvailableProviders(): ImageProviderType[] {
 export function getDefaultModel(provider: ImageProviderType): ImageModel {
   switch (provider) {
     case 'fal':
-      return (process.env.FAL_DEFAULT_MODEL as ImageModel) || 'nano-banana-pro';
+      return (process.env.FAL_DEFAULT_MODEL as ImageModel) || 'flux-dev';
     case 'higgsfield':
       return (process.env.HIGGSFIELD_DEFAULT_MODEL as ImageModel) || 'kling-3.0';
     default:
-      return 'nano-banana-pro';
+      return 'flux-dev';
   }
 }
 
