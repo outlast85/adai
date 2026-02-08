@@ -103,7 +103,7 @@ export class FalImageProvider implements ImageProvider {
     try {
       // Build model-specific input parameters
       const input = NANO_BANANA_MODELS.has(model)
-        ? buildNanoBananaInput(prompt, negativePrompt, width, height, seed, numImages)
+        ? buildNanoBananaInput(prompt, width, height, seed, numImages)
         : buildFluxInput(prompt, negativePrompt, width, height, seed, numImages, model, options);
 
       const { data } = await fal.subscribe(endpoint, {
@@ -158,7 +158,6 @@ export class FalImageProvider implements ImageProvider {
  */
 function buildNanoBananaInput(
   prompt: string,
-  negativePrompt: string | undefined,
   width: number,
   height: number,
   seed: number | undefined,
@@ -166,13 +165,12 @@ function buildNanoBananaInput(
 ) {
   return {
     prompt,
-    negative_prompt: negativePrompt,
     aspect_ratio: getAspectRatio(width, height),
     resolution: '1K' as const,
     output_format: 'png' as const,
     seed,
     num_images: numImages,
-    enable_safety_checker: true,
+    safety_tolerance: '4' as const,
   };
 }
 
