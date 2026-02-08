@@ -255,3 +255,132 @@ export const BeatsResponseSchema = z.object({
 // Beat types
 export type Beat = z.infer<typeof BeatSchema>;
 export type BeatsResponse = z.infer<typeof BeatsResponseSchema>;
+
+// ================================
+// Multi-Shot Video Generation
+// ================================
+
+// Multi-shot generation stages
+export const MultiShotStageSchema = z.enum([
+  'idle',
+  'generating_images',
+  'generating_videos',
+  'generating_audio',  // TTS narration generation
+  'mixing_audio',      // FFmpeg audio mixing
+  'stitching',
+  'completed',
+  'failed',
+]);
+
+// Individual shot status in multi-shot generation
+export const ShotStatusSchema = z.object({
+  shotNumber: z.number().min(1).max(4),
+  beatNumber: z.number().min(1),
+  // Image generation
+  imageStatus: z.enum(['pending', 'generating', 'completed', 'failed']),
+  imageUrl: z.string().optional(),
+  imageError: z.string().optional(),
+  // Video generation
+  videoStatus: z.enum(['pending', 'generating', 'completed', 'failed']),
+  videoJobId: z.string().optional(),
+  videoUrl: z.string().optional(),
+  videoProgress: z.number().min(0).max(100).default(0),
+  videoError: z.string().optional(),
+  // Carmen prompt for this shot
+  prompt: z.string().optional(),
+});
+
+// Audio mix configuration for multi-shot export
+export const AudioMixConfigSchema = z.object({
+  ttsEnabled: z.boolean().default(true),
+  voice: TTSVoiceSchema.default('alloy'),
+  voiceSpeed: z.number().min(0.25).max(4.0).default(1.0),
+  musicEnabled: z.boolean().default(false),
+  musicTrackId: z.string().optional(),
+  musicVolume: z.number().min(0).max(1).default(0.3), // Background music volume (0-1)
+  narrationVolume: z.number().min(0).max(1).default(1.0), // TTS narration volume (0-1)
+});
+
+// Transition types for multi-shot video stitching
+export const TransitionTypeSchema = z.enum([
+  'fade',       // Cross-fade (default)
+  'cut',        // Hard cut (no transition)
+  'dissolve',   // Cross-dissolve
+  'wipeleft',   // Wipe from right to left
+  'wiperight',  // Wipe from left to right
+  'slideup',    // Slide up transition
+  'slidedown',  // Slide down transition
+]);
+
+// Multi-shot job configuration
+// Image provider types for multi-shot mode
+export const ImageProviderTypeSchema = z.enum(['fal', 'higgsfield']);
+export const FalModelSchema = z.enum(['nano-banana-pro', 'flux-dev', 'flux-pro', 'flux-schnell']);
+export const HiggsFieldModelSchema = z.enum(['kling-3.0', 'nano', 'banana-pro']);
+export const ImageModelSchema = z.union([FalModelSchema, HiggsFieldModelSchema]);
+
+export const MultiShotConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  shotCount: z.number().min(2).max(4).default(3),
+  shotDuration: z.number().min(2).max(5).default(3), // Default duration per shot in seconds
+  shotDurations: z.array(z.number().min(2).max(5)).optional(), // Per-shot durations (overrides shotDuration)
+  transitionType: TransitionTypeSchema.default('fade'), // Transition effect between shots
+  transitionDuration: z.number().min(0).max(1.5).default(0.5), // Transition duration (0 for cut)
+  aspectRatio: z.enum(['16:9', '9:16', '1:1']).default('9:16'),
+  // Visual consistency
+  seed: z.number().optional(), // Shared seed for Flux image generation
+  // Image generation provider/model
+  imageProvider: ImageProviderTypeSchema.optional(), // Which API to use (fal or higgsfield)
+  imageModel: ImageModelSchema.optional(), // Which model to use
+  // Audio configuration for export
+  audioConfig: AudioMixConfigSchema.optional(),
+});
+
+// Multi-shot job state
+export const MultiShotJobSchema = z.object({
+  id: z.string(),
+  stage: MultiShotStageSchema,
+  config: MultiShotConfigSchema,
+  shots: z.array(ShotStatusSchema),
+  // Overall progress (0-100)
+  progress: z.number().min(0).max(100).default(0),
+  // Final stitched video (without audio)
+  stitchedVideoUrl: z.string().optional(),
+  // Final video with audio (export)
+  finalVideoUrl: z.string().optional(),
+  // Audio assets
+  ttsAudioUrl: z.string().optional(),
+  musicAudioUrl: z.string().optional(),
+  // Errors
+  error: z.string().optional(),
+  // Timestamps
+  createdAt: z.coerce.date(),
+  completedAt: z.coerce.date().optional(),
+});
+
+// Multi-shot Carmen prompt result (one per shot)
+export const MultiShotPromptSchema = z.object({
+  shotNumber: z.number().min(1),
+  prompt: z.string().min(1).max(800),
+  transitionHint: z.string().optional(), // e.g., "crossfade", "cut"
+});
+
+// Multi-shot Carmen response
+export const MultiShotPromptsResponseSchema = z.object({
+  shots: z.array(MultiShotPromptSchema).min(2).max(4),
+  styleNotes: z.string().optional(),
+});
+
+// Multi-shot types
+export type MultiShotStage = z.infer<typeof MultiShotStageSchema>;
+export type ShotStatus = z.infer<typeof ShotStatusSchema>;
+export type AudioMixConfig = z.infer<typeof AudioMixConfigSchema>;
+export type TransitionType = z.infer<typeof TransitionTypeSchema>;
+export type ImageProviderType = z.infer<typeof ImageProviderTypeSchema>;
+export type FalModel = z.infer<typeof FalModelSchema>;
+export type HiggsFieldModel = z.infer<typeof HiggsFieldModelSchema>;
+export type ImageModel = z.infer<typeof ImageModelSchema>;
+export type MultiShotConfig = z.infer<typeof MultiShotConfigSchema>;
+export type MultiShotJob = z.infer<typeof MultiShotJobSchema>;
+export type MultiShotPrompt = z.infer<typeof MultiShotPromptSchema>;
+export type MultiShotPromptsResponse = z.infer<typeof MultiShotPromptsResponseSchema>;
