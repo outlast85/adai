@@ -8,6 +8,7 @@ interface ImagePickerProps {
   onSelect: (index: number) => void;
   isLoading?: boolean;
   beatNumber: number;
+  labels?: string[]; // Optional labels for each image (e.g., style names)
 }
 
 /**
@@ -22,6 +23,7 @@ export function ImagePicker({
   onSelect,
   isLoading = false,
   beatNumber,
+  labels,
 }: ImagePickerProps) {
   const [loadingStates, setLoadingStates] = useState<boolean[]>([true, true, true]);
 
@@ -39,7 +41,7 @@ export function ImagePicker({
         {[0, 1, 2].map((index) => (
           <div
             key={index}
-            className="aspect-video bg-white/5 rounded-lg animate-pulse flex items-center justify-center"
+            className="relative aspect-video bg-white/5 rounded-lg animate-pulse flex items-center justify-center"
           >
             <svg
               className="w-8 h-8 text-gray-600 animate-spin"
@@ -60,6 +62,12 @@ export function ImagePicker({
                 d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
               />
             </svg>
+            {/* Show style label while loading */}
+            {labels?.[index] && (
+              <div className="absolute top-2 left-2 bg-black/70 rounded-full px-2 py-0.5 text-xs text-white font-medium">
+                {labels[index]}
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -89,7 +97,7 @@ export function ImagePicker({
             key={index}
             role="radio"
             aria-checked={isSelected}
-            aria-label={`Image option ${index + 1}${isSelected ? ', selected' : ''}`}
+            aria-label={`${labels?.[index] || `Image option ${index + 1}`}${isSelected ? ', selected' : ''}`}
             onClick={() => onSelect(index)}
             className={`
               relative aspect-video rounded-lg overflow-hidden transition-all
@@ -142,9 +150,9 @@ export function ImagePicker({
               </div>
             )}
 
-            {/* Option number badge */}
-            <div className="absolute top-2 left-2 bg-black/50 rounded-full px-2 py-0.5 text-xs text-white">
-              {index + 1}
+            {/* Style label or option number badge */}
+            <div className={`absolute top-2 left-2 bg-black/70 rounded-full px-2 py-0.5 text-xs text-white ${labels?.[index] ? 'font-medium' : ''}`}>
+              {labels?.[index] || index + 1}
             </div>
           </button>
         );

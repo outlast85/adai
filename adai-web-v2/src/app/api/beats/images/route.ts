@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   generateBeatImages,
-  isGeminiConfigured,
-  type GenerateImagesInput,
+  isImageGenerationConfigured,
+  type BeatStyleKey,
 } from '@/services/image-service';
 import { withRateLimit } from '@/lib/middleware/rate-limit';
 
@@ -17,20 +17,22 @@ interface GenerateBeatImagesRequest {
     mimeType: 'image/jpeg' | 'image/png';
     description?: string;
   };
+  previousBeatImage?: string; // base64 data URL of previous beat's selected image
+  style?: BeatStyleKey; // Style to use (required for beats after beat 1)
 }
 
 async function handlePost(request: NextRequest) {
   try {
-    // Check if Gemini is configured
-    if (!isGeminiConfigured()) {
+    // Check if image generation is configured
+    if (!isImageGenerationConfigured()) {
       return NextResponse.json(
-        { error: 'Image generation is not configured. GOOGLE_API_KEY is missing.' },
+        { error: 'Image generation is not configured. KLING_ACCESS_KEY and KLING_SECRET_KEY are required.' },
         { status: 503 }
       );
     }
 
     const body = (await request.json()) as GenerateBeatImagesRequest;
-    const { prompt, beatNumber, referenceImage } = body;
+    const { prompt, beatNumber, referenceImage, previousBeatImage, style } = body;
 
     if (!prompt) {
       return NextResponse.json(
@@ -46,9 +48,20 @@ async function handlePost(request: NextRequest) {
       );
     }
 
-    console.log(`[API] Generating images for beat ${beatNumber}`);
+    // Validate style for beats after beat 1
+    if (beatNumber > 1 && !style) {
+      return NextResponse.json(
+        { error: 'Style is required for beats after beat 1' },
+        { status: 400 }
+      );
+    }
 
-    const result = await generateBeatImages(prompt, referenceImage);
+    console.log(`[API] Generating images for beat ${beatNumber}${style ? ` with style: ${style}` : ' (3 styles)'}`);
+    if (previousBeatImage) {
+      console.log(`[API] Using previous beat image for visual continuity`);
+    }
+
+    const result = await generateBeatImages(prompt, beatNumber, referenceImage, previousBeatImage, style);
 
     if (result.error) {
       return NextResponse.json(

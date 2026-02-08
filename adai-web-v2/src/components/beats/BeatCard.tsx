@@ -10,6 +10,8 @@ interface BeatCardProps {
   onImageSelect: (beatNumber: number, imageIndex: number) => void;
   onGenerateImages: (beatNumber: number) => void;
   isGeneratingImages?: boolean;
+  isSelectable?: boolean; // Only Beat 1 is selectable
+  styleLabels?: string[]; // Labels for each image option (Beat 1 only)
 }
 
 /**
@@ -23,17 +25,20 @@ export function BeatCard({
   onImageSelect,
   onGenerateImages,
   isGeneratingImages = false,
+  isSelectable = true,
+  styleLabels,
 }: BeatCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
 
   const hasImages = beat.images && beat.images.length > 0;
   const hasSelection = typeof beat.selectedImage === 'number';
+  const isComplete = isSelectable ? hasSelection : hasImages;
 
   return (
     <div
       className={`
         rounded-xl border p-5 transition-all
-        ${hasSelection
+        ${isComplete
           ? 'border-pink-500/50 bg-pink-500/5'
           : 'border-white/10 bg-white/5 backdrop-blur-sm'
         }
@@ -44,7 +49,7 @@ export function BeatCard({
         <div className="flex items-center gap-3">
           <div className={`
             w-10 h-10 rounded-full flex items-center justify-center font-bold text-lg
-            ${hasSelection
+            ${isComplete
               ? 'bg-pink-500 text-white'
               : 'bg-white/10 text-gray-400'
             }
@@ -65,7 +70,7 @@ export function BeatCard({
         </div>
 
         {/* Status indicator */}
-        {hasSelection && (
+        {isComplete && (
           <div className="flex items-center gap-1 text-pink-400">
             <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
               <path
@@ -74,7 +79,7 @@ export function BeatCard({
                 clipRule="evenodd"
               />
             </svg>
-            <span className="text-xs font-medium">Selected</span>
+            <span className="text-xs font-medium">{isSelectable ? 'Selected' : 'Generated'}</span>
           </div>
         )}
       </div>
@@ -136,12 +141,31 @@ export function BeatCard({
       {/* Image Generation Section */}
       <div className="pt-4 border-t border-white/10">
         {hasImages ? (
-          <ImagePicker
-            images={beat.images!}
-            selectedIndex={beat.selectedImage}
-            onSelect={(index) => onImageSelect(beat.beatNumber, index)}
-            beatNumber={beat.beatNumber}
-          />
+          isSelectable ? (
+            // Beat 1: Show ImagePicker with style labels
+            <ImagePicker
+              images={beat.images!}
+              selectedIndex={beat.selectedImage}
+              onSelect={(index) => onImageSelect(beat.beatNumber, index)}
+              beatNumber={beat.beatNumber}
+              labels={styleLabels}
+            />
+          ) : (
+            // Other beats: Show single generated image (no selection)
+            <div className="flex justify-center">
+              <div className="relative rounded-lg overflow-hidden border-2 border-pink-500/50">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={beat.images![0]}
+                  alt={`Beat ${beat.beatNumber} generated image`}
+                  className="w-full max-w-md h-auto object-cover"
+                />
+                <div className="absolute top-2 right-2 px-2 py-1 bg-green-500/80 rounded text-xs text-white font-medium">
+                  Auto-generated
+                </div>
+              </div>
+            </div>
+          )
         ) : (
           <div className="text-center">
             {isGeneratingImages ? (
@@ -151,7 +175,7 @@ export function BeatCard({
                 isLoading={true}
                 beatNumber={beat.beatNumber}
               />
-            ) : (
+            ) : isSelectable ? (
               <button
                 onClick={() => onGenerateImages(beat.beatNumber)}
                 className={`
@@ -172,8 +196,12 @@ export function BeatCard({
                     d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
                   />
                 </svg>
-                Generate Images
+                Generate Style Options
               </button>
+            ) : (
+              <div className="text-gray-500 text-sm italic">
+                Waiting for Beat 1 style selection...
+              </div>
             )}
           </div>
         )}

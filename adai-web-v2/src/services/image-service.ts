@@ -1,28 +1,47 @@
 /**
- * Image Generation Service using Google Gemini 3 (Imagen)
+ * Image Generation Service using Kling AI
  *
- * This service generates images for beats using Google's Gemini 3 API.
+ * This service generates images for beats using Kling AI's text-to-image API.
  * Each beat can generate 3 image options for user selection.
+ *
+ * Key feature: Visual continuity - each beat can reference the previous beat's
+ * selected image to maintain consistent visual style across the storyboard.
  */
 
-/**
- * Configuration for image generation
- */
-export interface ImageGenerationConfig {
-  aspectRatio?: '16:9' | '9:16' | '1:1' | '4:3' | '3:4';
-  numberOfImages?: 1 | 2 | 3 | 4;
-  negativePrompt?: string;
-  safetyFilterLevel?: 'block_low_and_above' | 'block_medium_and_above' | 'block_only_high';
-}
+import { getKlingService } from '@/lib/video/kling-service';
 
 /**
  * Result from image generation
  */
 export interface ImageGenerationResult {
-  images: string[]; // Array of base64-encoded images or URLs
+  images: string[]; // Array of base64-encoded images as data URLs
   mimeType: string;
   error?: string;
 }
+
+/**
+ * Visual styles for Beat 1 image generation
+ * Each style creates a distinct look while maintaining the same scene content
+ */
+export const BEAT_STYLES = {
+  cinematic: {
+    name: 'Cinematic',
+    description: 'Film-like quality with dramatic lighting and depth',
+    prompt: 'Cinematic film still, dramatic lighting, shallow depth of field, anamorphic lens, movie-quality color grading, professional cinematography',
+  },
+  lifestyle: {
+    name: 'Lifestyle',
+    description: 'Natural and authentic with warm, candid feel',
+    prompt: 'Lifestyle photography, natural lighting, authentic candid moment, warm color tones, real-life aesthetic, relatable and genuine',
+  },
+  commercial: {
+    name: 'Commercial',
+    description: 'Clean, polished, and professional',
+    prompt: 'Professional commercial photography, clean studio lighting, polished aesthetic, high-end advertising quality, crisp and sharp details',
+  },
+} as const;
+
+export type BeatStyleKey = keyof typeof BEAT_STYLES;
 
 /**
  * Input for generating images with optional reference image
@@ -37,10 +56,13 @@ export interface GenerateImagesInput {
     description?: string;
   };
   negativePrompt?: string;
+  previousBeatImage?: string; // base64 data URL of previous beat's selected image
+  style?: BeatStyleKey; // Specific style for the image
+  beatNumber?: number; // Beat number for style handling
 }
 
 /**
- * Process the @image_1 reference in a prompt by incorporating the reference image
+ * Process the @image_1 reference in a prompt by incorporating the reference image description
  */
 function processImageReferences(
   prompt: string,
@@ -57,23 +79,40 @@ function processImageReferences(
   }
 
   // Replace @image_1 with more descriptive text for the prompt
-  // The actual image will be passed separately to the API
   const processedPrompt = prompt.replace(
     /@image_1/g,
-    referenceImage.description || 'the provided reference image'
+    referenceImage.description || 'the provided reference product'
   );
 
   return { processedPrompt, hasReference: true };
 }
 
 /**
- * Generate images using Gemini 3 (Imagen 3)
+ * Extract base64 data from a data URL
+ */
+function extractBase64FromDataUrl(dataUrl: string): { data: string; mimeType: string } {
+  const match = dataUrl.match(/^data:(image\/\w+);base64,(.+)$/);
+  if (match) {
+    return {
+      mimeType: match[1],
+      data: match[2],
+    };
+  }
+  // If not a data URL, assume it's already base64
+  return {
+    mimeType: 'image/png',
+    data: dataUrl,
+  };
+}
+
+/**
+ * Generate images using Kling AI
  *
- * Uses the Gemini API's image generation capabilities to create images
- * based on the provided prompt. Supports reference images for style/content matching.
+ * Uses the Kling AI text-to-image API to create images based on the provided prompt.
+ * Supports reference images for visual continuity between beats.
  *
- * @param input - Generation parameters including prompt and optional reference image
- * @returns Promise resolving to generated image URLs or base64 data
+ * @param input - Generation parameters including prompt and optional reference images
+ * @returns Promise resolving to generated image data URLs
  */
 export async function generateImages(
   input: GenerateImagesInput
@@ -84,79 +123,98 @@ export async function generateImages(
     aspectRatio = '16:9',
     referenceImage,
     negativePrompt,
+    previousBeatImage,
+    style,
+    beatNumber,
   } = input;
 
-  // Check if API key is configured
-  const apiKey = process.env.GOOGLE_API_KEY;
-  if (!apiKey) {
+  // Check if Kling API is configured
+  if (!process.env.KLING_ACCESS_KEY || !process.env.KLING_SECRET_KEY) {
     return {
       images: [],
       mimeType: 'image/png',
-      error: 'GOOGLE_API_KEY environment variable is not set',
+      error: 'KLING_ACCESS_KEY and KLING_SECRET_KEY environment variables are required',
     };
   }
 
   try {
-    // Dynamic import to handle cases where package isn't installed
-    const { GoogleGenerativeAI } = await import('@google/generative-ai');
-    const genAI = new GoogleGenerativeAI(apiKey);
+    const klingService = getKlingService();
 
     // Process any @image_1 references in the prompt
     const { processedPrompt, hasReference } = processImageReferences(prompt, referenceImage);
 
     // Build the full prompt
     let fullPrompt = processedPrompt;
-    if (negativePrompt) {
-      fullPrompt += `\n\nAvoid: ${negativePrompt}`;
+
+    // Add context for reference image if present
+    if (hasReference && referenceImage?.description) {
+      fullPrompt = `${fullPrompt}\n\nThe image should clearly feature: ${referenceImage.description}`;
     }
 
-    // Add aspect ratio to prompt
-    fullPrompt += `\n\nAspect ratio: ${aspectRatio}`;
+    // Add visual continuity instructions if previousBeatImage is provided
+    if (previousBeatImage) {
+      fullPrompt += '\n\nMaintain visual continuity with the reference image. Keep the same visual style, lighting, color palette, and overall aesthetic. This is part of a continuous storyboard sequence.';
+    }
 
-    console.log(`[ImageService] Generating ${count} images with prompt: ${fullPrompt.substring(0, 100)}...`);
-    console.log(`[ImageService] Has reference image: ${hasReference}`);
+    // Add quality/style guidance for advertising
+    fullPrompt += '\n\nStyle: High-quality, professional advertising photography, cinematic lighting, visually appealing for video ads.';
 
-    // Use Gemini's imagen-3 model for image generation
-    const model = genAI.getGenerativeModel({
-      model: 'imagen-3.0-generate-002', // Imagen 3 Fast model
-    });
+    console.log(`[ImageService] Generating ${count} images with Kling AI`);
+    console.log(`[ImageService] Prompt: ${fullPrompt.substring(0, 150)}...`);
+    console.log(`[ImageService] Has reference: ${hasReference}, Has previous beat: ${!!previousBeatImage}`);
 
+    // Collect reference images for visual continuity
+    const referenceImages: Array<{ base64: string; mimeType: string }> = [];
+
+    // Add previous beat image first (for visual continuity)
+    if (previousBeatImage) {
+      const { data, mimeType } = extractBase64FromDataUrl(previousBeatImage);
+      referenceImages.push({ base64: data, mimeType });
+    }
+
+    // Add product/logo reference image if provided
+    if (referenceImage) {
+      referenceImages.push({
+        base64: referenceImage.base64,
+        mimeType: referenceImage.mimeType,
+      });
+    }
+
+    // Generate images using Kling AI
     const images: string[] = [];
 
-    // Generate multiple images (Imagen generates one at a time)
-    for (let i = 0; i < count; i++) {
-      try {
-        let result;
+    // Determine styles to use based on beat number
+    const stylesToGenerate: (BeatStyleKey | undefined)[] = beatNumber === 1
+      ? ['cinematic', 'lifestyle', 'commercial'] // Beat 1: 3 different styles
+      : [style]; // Other beats: single style (passed from beat 1 selection)
 
-        if (hasReference && referenceImage) {
-          // Include reference image in the generation request
-          result = await model.generateContent([
-            {
-              inlineData: {
-                mimeType: referenceImage.mimeType,
-                data: referenceImage.base64,
-              },
-            },
-            { text: `Using the provided image as reference: ${fullPrompt}` },
-          ]);
-        } else {
-          result = await model.generateContent(fullPrompt);
+    for (let i = 0; i < stylesToGenerate.length; i++) {
+      try {
+        const currentStyle = stylesToGenerate[i];
+        let styledPrompt = fullPrompt;
+
+        // Add style-specific prompt enhancement
+        if (currentStyle && BEAT_STYLES[currentStyle]) {
+          styledPrompt = `${fullPrompt}\n\nStyle: ${BEAT_STYLES[currentStyle].prompt}`;
+          console.log(`[ImageService] Using style: ${BEAT_STYLES[currentStyle].name}`);
         }
 
-        const response = result.response;
-        const candidates = response.candidates;
+        const generatedImages = await klingService.generateImagesWithPolling({
+          prompt: styledPrompt,
+          negativePrompt: negativePrompt || 'blurry, low quality, distorted, bad lighting, watermark, text, logo',
+          aspectRatio,
+          referenceImages: referenceImages.length > 0 ? referenceImages : undefined,
+          count: 1,
+        });
 
-        if (candidates && candidates.length > 0) {
-          const parts = candidates[0].content.parts;
-          for (const part of parts) {
-            if ('inlineData' in part && part.inlineData) {
-              // Image is returned as base64
-              const imageData = part.inlineData.data;
-              if (imageData) {
-                images.push(`data:${part.inlineData.mimeType};base64,${imageData}`);
-              }
-            }
-          }
+        if (generatedImages.length > 0) {
+          // Ensure the image is a proper data URL
+          const imageData = generatedImages[0];
+          const dataUrl = imageData.startsWith('data:')
+            ? imageData
+            : `data:image/png;base64,${imageData}`;
+          images.push(dataUrl);
+          console.log(`[ImageService] Generated image ${i + 1}/${stylesToGenerate.length}${currentStyle ? ` (${currentStyle})` : ''}`);
         }
       } catch (genError) {
         console.error(`[ImageService] Error generating image ${i + 1}:`, genError);
@@ -189,28 +247,37 @@ export async function generateImages(
 /**
  * Generate images for a specific beat
  *
- * This is a convenience wrapper that handles beat-specific requirements
- * including proper aspect ratio for video frames.
+ * Beat 1: Generates 3 images with different styles (cinematic, lifestyle, commercial)
+ * Other beats: Generates 1 image using the style selected in Beat 1
  *
  * @param beatPrompt - The image prompt from the beat
+ * @param beatNumber - The beat number (1 = 3 styles, others = 1 image)
  * @param referenceImage - Optional reference image (product/logo from Step 3)
- * @returns Promise resolving to 3 image options
+ * @param previousBeatImage - Optional image from previous beat for visual continuity
+ * @param style - Style to use (required for beats after beat 1)
+ * @returns Promise resolving to image options
  */
 export async function generateBeatImages(
   beatPrompt: string,
-  referenceImage?: GenerateImagesInput['referenceImage']
+  beatNumber: number,
+  referenceImage?: GenerateImagesInput['referenceImage'],
+  previousBeatImage?: string,
+  style?: BeatStyleKey
 ): Promise<ImageGenerationResult> {
   return generateImages({
     prompt: beatPrompt,
-    count: 3,
+    count: beatNumber === 1 ? 3 : 1, // Beat 1 gets 3 styles, others get 1
     aspectRatio: '16:9', // Video frame aspect ratio
     referenceImage,
+    previousBeatImage,
+    beatNumber,
+    style,
   });
 }
 
 /**
- * Check if Gemini API is configured
+ * Check if image generation is configured
  */
-export function isGeminiConfigured(): boolean {
-  return !!process.env.GOOGLE_API_KEY;
+export function isImageGenerationConfigured(): boolean {
+  return !!process.env.KLING_ACCESS_KEY && !!process.env.KLING_SECRET_KEY;
 }
