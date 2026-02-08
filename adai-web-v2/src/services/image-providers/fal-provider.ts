@@ -118,6 +118,38 @@ export class FalImageProvider implements ImageProvider {
         },
       });
 
+      if (NANO_BANANA_MODELS.has(model)) {
+        // Nano Banana Pro returns { images, description } — no seed, no width/height on images
+        const typedResult = data as {
+          images: Array<{
+            url: string;
+            width?: number;
+            height?: number;
+            content_type?: string;
+          }>;
+          description: string;
+        };
+
+        console.log('[FalProvider] Generation complete:', {
+          imageCount: typedResult.images.length,
+          model,
+        });
+
+        return {
+          images: typedResult.images.map((img) => ({
+            url: img.url,
+            width: img.width || width,
+            height: img.height || height,
+            contentType: img.content_type || 'image/png',
+          })),
+          seed: seed ?? 0,
+          prompt,
+          provider: 'fal',
+          model,
+        };
+      }
+
+      // Flux models return { images, seed, prompt }
       const typedResult = data as {
         images: Array<{
           url: string;
