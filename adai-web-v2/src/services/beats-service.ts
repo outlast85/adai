@@ -103,7 +103,7 @@ ${placementInstructions}
   userPrompt += `
 
 CRITICAL REQUIREMENTS:
-- Generate 3-6 beats covering the full 10-second video
+- Generate 3-4 beats covering the full 10-second video
 - Each beat must have all required fields
 - Image prompts must be 50-150 words and optimized for Gemini/Imagen
 - Maintain visual consistency across beats

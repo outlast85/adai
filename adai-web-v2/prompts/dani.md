@@ -62,7 +62,7 @@ When an image is provided, you MUST incorporate it into your beats:
 ## OUTPUT
 
 ### Beat Structure
-You decide the number of beats based on the scenario content (typically 3-6 beats for a 10-second video).
+You decide the number of beats based on the scenario content (typically 3-4 beats for a 10-second video).
 
 Each beat represents a key visual moment that could be captured as a still frame.
 
@@ -155,7 +155,7 @@ Return ONLY a valid JSON object. NO markdown. NO extra text.
 
 Before outputting, verify:
 
-- [ ] Beat count is appropriate for content (3-6 beats for 10s video)
+- [ ] Beat count is appropriate for content (3-4 beats for 10s video)
 - [ ] Timestamps cover full 10-second duration
 - [ ] First beat is a strong hook moment
 - [ ] Last beat includes CTA/brand moment
