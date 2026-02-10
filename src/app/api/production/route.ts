@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { streamProductionPrompt, type ImageContext } from '@/services/production-service';
 import { withRateLimit } from '@/lib/middleware/rate-limit';
+import { getRateLimit } from '@/lib/config/rate-limits';
 import { GenerateProductionRequestSchema } from '@/lib/schemas';
 import { validateRequest } from '@/lib/api/validate-request';
 import { internalError } from '@/lib/api/error-response';
@@ -58,7 +59,5 @@ async function handlePost(request: NextRequest) {
 }
 
 // Rate limit: 20 requests per 15 minutes
-export const POST = withRateLimit(handlePost, {
-  limit: 20,
-  window: 15 * 60 * 1000,
-});
+export const POST = withRateLimit(handlePost, getRateLimit('production'));
+

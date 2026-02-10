@@ -1,7 +1,8 @@
-import { openai } from '@/lib/openai/client';
 import { loadPrompt } from '@/lib/prompts/loader';
 import { getAgentModel } from '@/lib/config/ai-models';
+import { getTimeouts } from '@/lib/config/timeout-config';
 import { sanitizeForPrompt } from '@/lib/security/prompt-sanitizer';
+import { withRetry } from '@/lib/services/retry';
 import {
   BeatsResponseSchema,
   type Scenario,
@@ -114,45 +115,6 @@ CRITICAL REQUIREMENTS:
 }
 
 /**
- * Extract JSON from OpenAI response content, handling markdown code blocks
- * and finding the JSON object using balanced brace matching.
- * @throws Error if no valid JSON object is found
- */
-function extractJsonFromResponse(content: string): string {
-  let jsonText = content;
-
-  // Remove markdown code blocks if present
-  const jsonMatch = jsonText.match(/```(?:json)?\s*([\s\S]*?)```/);
-  if (jsonMatch) {
-    jsonText = jsonMatch[1];
-  }
-
-  // Find JSON object using balanced brace matching
-  let braceCount = 0;
-  let startIndex = -1;
-  let endIndex = -1;
-
-  for (let i = 0; i < jsonText.length; i++) {
-    if (jsonText[i] === '{') {
-      if (startIndex === -1) startIndex = i;
-      braceCount++;
-    } else if (jsonText[i] === '}') {
-      braceCount--;
-      if (braceCount === 0 && startIndex !== -1) {
-        endIndex = i + 1;
-        break;
-      }
-    }
-  }
-
-  if (startIndex === -1 || endIndex === -1) {
-    throw new Error('No valid JSON object found in AI response');
-  }
-
-  return jsonText.slice(startIndex, endIndex);
-}
-
-/**
  * Validate that image references are correctly placed based on image type
  */
 function validateImagePlacement(
@@ -228,103 +190,50 @@ export async function generateBeats(
   // Build user prompt with scenario and image context
   const userPrompt = buildUserPrompt(input);
 
-  const MAX_RETRIES = 2;
-  let lastError: Error | null = null;
-  let messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [
-    { role: 'system', content: systemPrompt },
-    { role: 'user', content: userPrompt },
-  ];
+  const model = getAgentModel('dani');
+  const timeouts = getTimeouts('beats', model);
 
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    // Call OpenAI to generate beats
-    const response = await openai.chat.completions.create({
-      model: getAgentModel('dani'),
-      max_tokens: 2000, // Sufficient for 4-6 beats with detailed prompts
-      messages,
-    }, {
-      timeout: 90000, // 90 second timeout for OpenAI call
-    });
+  return withRetry<BeatsResponse>({
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt },
+    ],
+    model,
+    maxTokens: 2000,
+    timeout: timeouts.apiCall,
+    agentName: 'Dani',
+    validate: (parsed, attempt) => {
+      // Debug: Log beat count
+      const beatsArray = (parsed as { beats?: unknown[] }).beats;
+      console.log(`[Dani] Attempt ${attempt + 1} - Generated ${beatsArray?.length || 0} beats`);
 
-    // Extract text content from response
-    const content = response.choices[0]?.message?.content;
-    if (!content) {
-      throw new Error('No content in OpenAI response');
-    }
-
-    // Extract JSON from response (handle markdown code blocks)
-    let jsonString: string;
-    try {
-      jsonString = extractJsonFromResponse(content);
-    } catch (extractError) {
-      lastError = extractError instanceof Error ? extractError : new Error('JSON extraction failed');
-      console.log(`[Dani] Attempt ${attempt + 1}: JSON extraction failed, retrying...`);
-      messages = [
-        ...messages,
-        { role: 'assistant', content },
-        { role: 'user', content: 'Your response was not valid JSON. Please return ONLY a valid JSON object with the beats array.' },
-      ];
-      continue;
-    }
-
-    // Parse JSON
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(jsonString);
-    } catch (parseError) {
-      const message = parseError instanceof Error ? parseError.message : 'Unknown parse error';
-      lastError = new Error(`Invalid JSON in AI response: ${message}`);
-      console.log(`[Dani] Attempt ${attempt + 1}: JSON parse failed, retrying...`);
-      messages = [
-        ...messages,
-        { role: 'assistant', content },
-        { role: 'user', content: 'Your JSON was malformed. Please return ONLY a valid JSON object with scenarioId, beats array, and styleNotes.' },
-      ];
-      continue;
-    }
-
-    // Debug: Log beat count
-    const beatsArray = (parsed as { beats?: unknown[] }).beats;
-    console.log(`[Dani] Attempt ${attempt + 1} - Generated ${beatsArray?.length || 0} beats`);
-
-    // Check image placement before schema validation
-    if (beatsArray && Array.isArray(beatsArray)) {
-      const placementCheck = validateImagePlacement(
-        beatsArray as Array<{ beatNumber: number; imagePrompt: string }>,
-        imageContext
-      );
-      if (!placementCheck.valid && attempt < MAX_RETRIES) {
-        console.log(`[Dani] Attempt ${attempt + 1}: Image placement check failed, retrying...`);
-        messages = [
-          ...messages,
-          { role: 'assistant', content },
-          { role: 'user', content: `IMAGE PLACEMENT ERROR: ${placementCheck.feedback}. Please regenerate beats with correct @image_1 placement.` },
-        ];
-        continue;
+      // Check image placement before schema validation
+      if (beatsArray && Array.isArray(beatsArray)) {
+        const placementCheck = validateImagePlacement(
+          beatsArray as Array<{ beatNumber: number; imagePrompt: string }>,
+          imageContext
+        );
+        if (!placementCheck.valid) {
+          return {
+            success: false,
+            feedback: `IMAGE PLACEMENT ERROR: ${placementCheck.feedback}. Please regenerate beats with correct @image_1 placement.`,
+          };
+        }
       }
-    }
 
-    // Validate with BeatsResponseSchema
-    const validationResult = BeatsResponseSchema.safeParse(parsed);
-    if (!validationResult.success) {
-      const issues = validationResult.error.issues
-        .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
-        .join('; ');
-      lastError = new Error(`Beat validation failed: ${issues}`);
-
-      if (attempt < MAX_RETRIES) {
-        console.log(`[Dani] Attempt ${attempt + 1}: Validation failed, retrying...`);
-        messages = [
-          ...messages,
-          { role: 'assistant', content },
-          { role: 'user', content: `Validation error: ${issues}. Please fix these issues and regenerate.` },
-        ];
-        continue;
+      // Validate with BeatsResponseSchema
+      const validationResult = BeatsResponseSchema.safeParse(parsed);
+      if (!validationResult.success) {
+        const issues = validationResult.error.issues
+          .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+          .join('; ');
+        return {
+          success: false,
+          feedback: `Validation error: ${issues}. Please fix these issues and regenerate.`,
+        };
       }
-    } else {
-      console.log(`[Dani] Success on attempt ${attempt + 1}`);
-      return validationResult.data;
-    }
-  }
 
-  throw lastError || new Error('Failed to generate valid beats after retries');
+      return { success: true, data: validationResult.data };
+    },
+  });
 }

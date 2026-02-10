@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { generateScenarios } from '@/services/scenario-service';
 import { withRateLimit } from '@/lib/middleware/rate-limit';
+import { getRateLimit } from '@/lib/config/rate-limits';
 import { GenerateScenariosRequestSchema } from '@/lib/schemas';
 import { validateRequest } from '@/lib/api/validate-request';
 import { internalError, providerError } from '@/lib/api/error-response';
@@ -34,7 +35,5 @@ async function handlePost(request: NextRequest) {
 }
 
 // Rate limit: 20 requests per 15 minutes (scenario generation is expensive)
-export const POST = withRateLimit(handlePost, {
-  limit: 20,
-  window: 15 * 60 * 1000,
-});
+export const POST = withRateLimit(handlePost, getRateLimit('scenarios'));
+

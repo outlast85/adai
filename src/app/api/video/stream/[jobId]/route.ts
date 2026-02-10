@@ -4,6 +4,7 @@ import { jobStorage } from '@/lib/storage/job-storage';
 import { validateJobId } from '@/lib/utils/validation';
 import { verifySessionOwnership } from '@/lib/session';
 import { withRateLimit } from '@/lib/middleware/rate-limit';
+import { getRateLimit } from '@/lib/config/rate-limits';
 
 /**
  * SSE endpoint for real-time video generation status updates.
@@ -191,7 +192,5 @@ async function handleGet(
 }
 
 // Rate limit: 10 SSE connections per minute
-export const GET = withRateLimit(handleGet, {
-  limit: 10,
-  window: 60 * 1000,
-});
+export const GET = withRateLimit(handleGet, getRateLimit('video-stream'));
+

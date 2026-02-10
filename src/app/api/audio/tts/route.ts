@@ -11,6 +11,7 @@ import { ttsService } from '@/lib/audio/tts-service';
 import { TTSVoiceSchema } from '@/lib/schemas';
 import { validateRequest } from '@/lib/api/validate-request';
 import { withRateLimit } from '@/lib/middleware/rate-limit';
+import { getRateLimit } from '@/lib/config/rate-limits';
 import { validationError, internalError } from '@/lib/api/error-response';
 
 // Request validation schema
@@ -62,10 +63,8 @@ async function handlePost(request: NextRequest) {
 }
 
 // Rate limit: 30 requests per 15 minutes (costs money per call)
-export const POST = withRateLimit(handlePost, {
-  limit: 30,
-  window: 15 * 60 * 1000,
-});
+export const POST = withRateLimit(handlePost, getRateLimit('tts'));
+
 
 // GET endpoint for voice info
 export async function GET() {

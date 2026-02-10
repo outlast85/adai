@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { generateBeats } from '@/services/beats-service';
 import { withRateLimit } from '@/lib/middleware/rate-limit';
+import { getRateLimit } from '@/lib/config/rate-limits';
 import { GenerateBeatsRequestSchema } from '@/lib/schemas';
 import { validateRequest } from '@/lib/api/validate-request';
 import { internalError, providerError } from '@/lib/api/error-response';
@@ -33,7 +34,5 @@ async function handlePost(request: NextRequest) {
 }
 
 // Rate limit: 30 requests per 15 minutes (beat generation is moderately expensive)
-export const POST = withRateLimit(handlePost, {
-  limit: 30,
-  window: 15 * 60 * 1000,
-});
+export const POST = withRateLimit(handlePost, getRateLimit('beats'));
+

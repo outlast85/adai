@@ -8,7 +8,34 @@ const promptCache = new Map<string, string>();
 type PromptName = 'abil' | 'bisli' | 'carmen' | 'carmen-multishot' | 'dani' | 'bislipromptsbase' | 'carmenpromptsbase' | 'danipromptsbase';
 
 /**
+ * Resolve {{include:name}} directives by loading from prompts/lib/{name}.md
+ */
+async function resolveIncludes(content: string): Promise<string> {
+  const includeRegex = /\{\{include:([\w][\w-]*)\}\}/g;
+  const matches = [...content.matchAll(includeRegex)];
+
+  if (matches.length === 0) return content;
+
+  let resolved = content;
+  for (const match of matches) {
+    const includeName = match[1];
+    const includePath = join(process.cwd(), 'prompts', 'lib', `${includeName}.md`);
+
+    try {
+      const includeContent = await readFile(includePath, 'utf-8');
+      resolved = resolved.replace(match[0], includeContent.trimEnd());
+    } catch {
+      throw new Error(`Failed to resolve include '${includeName}': file not found at ${includePath}`);
+    }
+  }
+
+  return resolved;
+}
+
+/**
  * Load a prompt from markdown file with caching.
+ *
+ * Supports {{include:name}} directives that load from prompts/lib/{name}.md.
  *
  * @param name - The prompt name ('abil', 'bisli', or 'carmen')
  * @returns The prompt content as a string
@@ -27,7 +54,10 @@ export async function loadPrompt(name: PromptName): Promise<string> {
   const promptPath = join(process.cwd(), 'prompts', `${name}.md`);
 
   try {
-    const content = await readFile(promptPath, 'utf-8');
+    const rawContent = await readFile(promptPath, 'utf-8');
+
+    // Resolve any {{include:...}} directives
+    const content = await resolveIncludes(rawContent);
 
     // Cache the loaded prompt (only matters in production)
     if (!isDevelopment) {

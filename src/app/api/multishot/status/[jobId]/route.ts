@@ -10,6 +10,7 @@ import { jobStorage } from '@/lib/storage/job-storage';
 import { getOrCreateSession } from '@/lib/session';
 import { validateJobId } from '@/lib/utils/validation';
 import { withRateLimit } from '@/lib/middleware/rate-limit';
+import { getRateLimit } from '@/lib/config/rate-limits';
 import { validationError, notFoundError, internalError } from '@/lib/api/error-response';
 
 async function handleGet(
@@ -107,7 +108,5 @@ async function handleGet(
 }
 
 // Rate limit: 100 requests per minute per IP
-export const GET = withRateLimit(handleGet, {
-  limit: 100,
-  window: 60 * 1000,
-});
+export const GET = withRateLimit(handleGet, getRateLimit('multishot-status'));
+

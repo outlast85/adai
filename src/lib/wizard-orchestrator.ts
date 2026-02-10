@@ -18,6 +18,7 @@ import { parseBriefRegex } from '@/lib/brief-parser.client';
 import { extractFromNewMessage } from '@/lib/discovery-extractor';
 import { parseCarmenOutput } from '@/lib/carmen-parser';
 import { getVideoController } from '@/services/video-generation-controller';
+import { getTimeouts, type TimeoutOperation } from '@/lib/config/timeout-config';
 import type {
   Message,
   CreativeBrief,
@@ -31,9 +32,9 @@ import type {
 
 /** Configuration for the orchestrator */
 interface OrchestratorConfig {
-  /** Overall timeout in ms (default: 60000) */
+  /** Overall timeout in ms (overrides dynamic calculation) */
   overallTimeout?: number;
-  /** Streaming chunk timeout in ms (default: 30000) */
+  /** Streaming chunk timeout in ms (overrides dynamic calculation) */
   chunkTimeout?: number;
   /** Base URL for API calls (default: empty for relative) */
   baseUrl?: string;
@@ -57,9 +58,6 @@ export interface OrchestratorEvents {
   'production:error': { error: string };
 }
 
-const DEFAULT_OVERALL_TIMEOUT = 120000; // 2 minutes for scenario generation
-const DEFAULT_CHUNK_TIMEOUT = 30000;
-
 export class WizardOrchestrator extends EventEmitter {
   private config: Required<OrchestratorConfig>;
   private lock: Promise<void> = Promise.resolve();
@@ -68,10 +66,22 @@ export class WizardOrchestrator extends EventEmitter {
 
   constructor(config: OrchestratorConfig = {}) {
     super();
+    const defaults = getTimeouts('chat');
     this.config = {
-      overallTimeout: config.overallTimeout ?? DEFAULT_OVERALL_TIMEOUT,
-      chunkTimeout: config.chunkTimeout ?? DEFAULT_CHUNK_TIMEOUT,
+      overallTimeout: config.overallTimeout ?? defaults.overall,
+      chunkTimeout: config.chunkTimeout ?? defaults.chunk,
       baseUrl: config.baseUrl ?? '',
+    };
+  }
+
+  /**
+   * Get timeouts for a specific operation, falling back to config overrides.
+   */
+  private getOperationTimeouts(operation: TimeoutOperation) {
+    const dynamic = getTimeouts(operation);
+    return {
+      overall: this.config.overallTimeout || dynamic.overall,
+      chunk: this.config.chunkTimeout || dynamic.chunk,
     };
   }
 
@@ -226,8 +236,9 @@ export class WizardOrchestrator extends EventEmitter {
       // Start streaming
       callbacks.onStreamingStart();
 
+      const timeouts = this.getOperationTimeouts('chat');
       const { controller, cleanup } = this.createTimeoutController(
-        this.config.overallTimeout
+        timeouts.overall
       );
 
       try {
@@ -247,7 +258,7 @@ export class WizardOrchestrator extends EventEmitter {
         const accumulated = await this.streamWithTimeout(response, (content) => {
           callbacks.onStreamingContent(content);
           this.emit('chat:chunk', { content });
-        });
+        }, timeouts.chunk);
 
         // Create assistant message
         const assistantMessage: Message = {
@@ -309,8 +320,9 @@ export class WizardOrchestrator extends EventEmitter {
       this.emit('scenarios:start');
       callbacks.onStart();
 
+      const timeouts = this.getOperationTimeouts('scenarios');
       const { controller, cleanup } = this.createTimeoutController(
-        this.config.overallTimeout
+        timeouts.overall
       );
 
       try {
@@ -385,8 +397,9 @@ export class WizardOrchestrator extends EventEmitter {
       this.emit('beats:start');
       callbacks.onStart();
 
+      const timeouts = this.getOperationTimeouts('beats');
       const { controller, cleanup } = this.createTimeoutController(
-        this.config.overallTimeout
+        timeouts.overall
       );
 
       try {
@@ -463,8 +476,9 @@ export class WizardOrchestrator extends EventEmitter {
       this.emit('production:start');
       callbacks.onStart();
 
+      const timeouts = this.getOperationTimeouts('production');
       const { controller, cleanup } = this.createTimeoutController(
-        this.config.overallTimeout
+        timeouts.overall
       );
 
       try {
@@ -500,7 +514,7 @@ export class WizardOrchestrator extends EventEmitter {
         const accumulated = await this.streamWithTimeout(response, (content) => {
           callbacks.onChunk(content);
           this.emit('production:chunk', { content });
-        });
+        }, timeouts.chunk);
 
         // Parse the final output
         const result = parseCarmenOutput(accumulated);

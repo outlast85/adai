@@ -1,7 +1,8 @@
-import { openai } from '@/lib/openai/client';
 import { loadPrompt } from '@/lib/prompts/loader';
 import { getAgentModel } from '@/lib/config/ai-models';
+import { getTimeouts } from '@/lib/config/timeout-config';
 import { sanitizeForPrompt } from '@/lib/security/prompt-sanitizer';
+import { withRetry } from '@/lib/services/retry';
 import {
   ScenariosResponseSchema,
   type CreativeBrief,
@@ -130,45 +131,6 @@ CRITICAL REQUIREMENTS:
 }
 
 /**
- * Extract JSON from OpenAI response content, handling markdown code blocks
- * and finding the JSON object using balanced brace matching.
- * @throws Error if no valid JSON object is found
- */
-function extractJsonFromResponse(content: string): string {
-  let jsonText = content;
-
-  // Remove markdown code blocks if present
-  const jsonMatch = jsonText.match(/```(?:json)?\s*([\s\S]*?)```/);
-  if (jsonMatch) {
-    jsonText = jsonMatch[1];
-  }
-
-  // Find JSON object using balanced brace matching
-  let braceCount = 0;
-  let startIndex = -1;
-  let endIndex = -1;
-
-  for (let i = 0; i < jsonText.length; i++) {
-    if (jsonText[i] === '{') {
-      if (startIndex === -1) startIndex = i;
-      braceCount++;
-    } else if (jsonText[i] === '}') {
-      braceCount--;
-      if (braceCount === 0 && startIndex !== -1) {
-        endIndex = i + 1;
-        break;
-      }
-    }
-  }
-
-  if (startIndex === -1 || endIndex === -1) {
-    throw new Error('No valid JSON object found in AI response');
-  }
-
-  return jsonText.slice(startIndex, endIndex);
-}
-
-/**
  * Count words in a string
  */
 function countWords(text: string): number {
@@ -238,117 +200,59 @@ export async function generateScenarios(
 
   console.log(`[Bisli] Combined system prompt: ${systemPrompt.length} chars (~${Math.round(systemPrompt.length / 4)} tokens)`);
 
-
   // Build user prompt with brief fields and revision context
   const userPrompt = buildUserPrompt(input);
 
-  const MAX_RETRIES = 2;
-  let lastError: Error | null = null;
-  let messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [
-    { role: 'system', content: systemPrompt },
-    { role: 'user', content: userPrompt },
-  ];
+  const model = getAgentModel('bisli');
+  const timeouts = getTimeouts('scenarios', model);
 
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    // Call OpenAI to generate scenarios
-    const response = await openai.chat.completions.create({
-      model: getAgentModel('bisli'),
-      max_tokens: 1500, // Sufficient for 3 scenarios (80-120 words each) + JSON structure
-      messages,
-    }, {
-      timeout: 90000, // 90 second timeout for OpenAI call
-    });
-
-    // Extract text content from response
-    const content = response.choices[0]?.message?.content;
-    if (!content) {
-      throw new Error('No content in OpenAI response');
-    }
-
-    // Extract JSON from response (handle markdown code blocks)
-    let jsonString: string;
-    try {
-      jsonString = extractJsonFromResponse(content);
-    } catch (extractError) {
-      lastError = extractError instanceof Error ? extractError : new Error('JSON extraction failed');
-      console.log(`[Bisli] Attempt ${attempt + 1}: JSON extraction failed, retrying...`);
-      messages = [
-        ...messages,
-        { role: 'assistant', content },
-        { role: 'user', content: 'Your response was not valid JSON. Please return ONLY a valid JSON object with the scenarios array.' },
-      ];
-      continue;
-    }
-
-    // Parse JSON
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(jsonString);
-    } catch (parseError) {
-      const message = parseError instanceof Error ? parseError.message : 'Unknown parse error';
-      lastError = new Error(`Invalid JSON in AI response: ${message}`);
-      console.log(`[Bisli] Attempt ${attempt + 1}: JSON parse failed, retrying...`);
-      messages = [
-        ...messages,
-        { role: 'assistant', content },
-        { role: 'user', content: 'Your JSON was malformed. Please return ONLY a valid JSON object with the scenarios array.' },
-      ];
-      continue;
-    }
-
-    // Extract scenarios array from response
-    const scenariosArray = (parsed as { scenarios?: unknown }).scenarios;
-    if (!scenariosArray || !Array.isArray(scenariosArray)) {
-      lastError = new Error('Invalid scenario format: missing "scenarios" array in response');
-      console.log(`[Bisli] Attempt ${attempt + 1}: Missing scenarios array, retrying...`);
-      messages = [
-        ...messages,
-        { role: 'assistant', content },
-        { role: 'user', content: 'Your response is missing the "scenarios" array. Return JSON with format: {"scenarios": [...]}' },
-      ];
-      continue;
-    }
-
-    // Debug: Log word counts
-    scenariosArray.forEach((scenario: { spokenLine?: string }, index: number) => {
-      const wordCount = scenario.spokenLine ? countWords(scenario.spokenLine) : 0;
-      console.log(`[Bisli] Attempt ${attempt + 1} - Scenario ${index + 1} spokenLine word count: ${wordCount}`);
-    });
-
-    // Check word counts before schema validation
-    const wordCountCheck = checkWordCounts(scenariosArray);
-    if (!wordCountCheck.valid && attempt < MAX_RETRIES) {
-      console.log(`[Bisli] Attempt ${attempt + 1}: Word count check failed, retrying...`);
-      messages = [
-        ...messages,
-        { role: 'assistant', content },
-        { role: 'user', content: `WORD COUNT ERROR: ${wordCountCheck.feedback}. Each spokenLine MUST be 25-30 words (for 10-second videos). Please regenerate ALL scenarios with correct length. Keep spoken lines natural and conversational.` },
-      ];
-      continue;
-    }
-
-    // Validate with ScenariosResponseSchema
-    const validationResult = ScenariosResponseSchema.safeParse(scenariosArray);
-    if (!validationResult.success) {
-      const issues = validationResult.error.issues
-        .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
-        .join('; ');
-      lastError = new Error(`Scenario validation failed: ${issues}`);
-
-      if (attempt < MAX_RETRIES) {
-        console.log(`[Bisli] Attempt ${attempt + 1}: Validation failed, retrying...`);
-        messages = [
-          ...messages,
-          { role: 'assistant', content },
-          { role: 'user', content: `Validation error: ${issues}. Please fix these issues and regenerate.` },
-        ];
-        continue;
+  return withRetry<ScenariosResponse>({
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt },
+    ],
+    model,
+    maxTokens: 1500,
+    timeout: timeouts.apiCall,
+    agentName: 'Bisli',
+    validate: (parsed, attempt) => {
+      // Extract scenarios array from response
+      const scenariosArray = (parsed as { scenarios?: unknown }).scenarios;
+      if (!scenariosArray || !Array.isArray(scenariosArray)) {
+        return {
+          success: false,
+          feedback: 'Your response is missing the "scenarios" array. Return JSON with format: {"scenarios": [...]}',
+        };
       }
-    } else {
-      console.log(`[Bisli] Success on attempt ${attempt + 1}`);
-      return validationResult.data;
-    }
-  }
 
-  throw lastError || new Error('Failed to generate valid scenarios after retries');
+      // Debug: Log word counts
+      scenariosArray.forEach((scenario: { spokenLine?: string }, index: number) => {
+        const wordCount = scenario.spokenLine ? countWords(scenario.spokenLine) : 0;
+        console.log(`[Bisli] Attempt ${attempt + 1} - Scenario ${index + 1} spokenLine word count: ${wordCount}`);
+      });
+
+      // Check word counts
+      const wordCountCheck = checkWordCounts(scenariosArray);
+      if (!wordCountCheck.valid) {
+        return {
+          success: false,
+          feedback: `WORD COUNT ERROR: ${wordCountCheck.feedback}. Each spokenLine MUST be 25-30 words (for 10-second videos). Please regenerate ALL scenarios with correct length. Keep spoken lines natural and conversational.`,
+        };
+      }
+
+      // Validate with ScenariosResponseSchema
+      const validationResult = ScenariosResponseSchema.safeParse(scenariosArray);
+      if (!validationResult.success) {
+        const issues = validationResult.error.issues
+          .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+          .join('; ');
+        return {
+          success: false,
+          feedback: `Validation error: ${issues}. Please fix these issues and regenerate.`,
+        };
+      }
+
+      return { success: true, data: validationResult.data };
+    },
+  });
 }

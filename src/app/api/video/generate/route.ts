@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getKlingService } from '@/lib/video/kling-service';
 import { jobStorage } from '@/lib/storage/job-storage';
-import { withStrictRateLimit } from '@/lib/middleware/rate-limit';
+import { withRateLimit } from '@/lib/middleware/rate-limit';
+import { getRateLimit } from '@/lib/config/rate-limits';
 import { validateImagesArray } from '@/lib/image-validation/server-image-validator';
 import { getOrCreateSession, setSessionCookie } from '@/lib/session';
 import { GenerateVideoRequestSchema } from '@/lib/schemas';
@@ -150,4 +151,4 @@ async function handlePost(request: NextRequest) {
 }
 
 // Strict rate limit: 10 requests per hour (video generation is very expensive)
-export const POST = withStrictRateLimit(handlePost);
+export const POST = withRateLimit(handlePost, getRateLimit('video-generate'));

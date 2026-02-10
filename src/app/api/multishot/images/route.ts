@@ -13,6 +13,7 @@ import {
 } from '@/services/image-providers';
 import { BEAT_STYLES } from '@/services/image-service';
 import { withRateLimit } from '@/lib/middleware/rate-limit';
+import { getRateLimit } from '@/lib/config/rate-limits';
 import { MultishotImagesRequestSchema } from '@/lib/schemas';
 import { validateRequest } from '@/lib/api/validate-request';
 import { internalError, serviceUnavailableError } from '@/lib/api/error-response';
@@ -104,7 +105,5 @@ Visual consistency: Maintain cohesive color palette, lighting style, and aesthet
 }
 
 // Rate limit: 20 requests per 15 minutes (costs money)
-export const POST = withRateLimit(handlePost, {
-  limit: 20,
-  window: 15 * 60 * 1000,
-});
+export const POST = withRateLimit(handlePost, getRateLimit('multishot-images'));
+

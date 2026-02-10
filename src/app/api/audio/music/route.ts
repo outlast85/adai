@@ -12,6 +12,7 @@ import { NextRequest } from 'next/server';
 import { musicService, STYLE_INFO } from '@/lib/audio/music-service';
 import { MusicStyleSchema } from '@/lib/schemas';
 import { withRateLimit } from '@/lib/middleware/rate-limit';
+import { getRateLimit } from '@/lib/config/rate-limits';
 import { validationError, internalError } from '@/lib/api/error-response';
 
 async function handleGet(request: NextRequest) {
@@ -80,7 +81,5 @@ async function handleGet(request: NextRequest) {
 }
 
 // Rate limit: 100 requests per 15 minutes (cheap listing)
-export const GET = withRateLimit(handleGet, {
-  limit: 100,
-  window: 15 * 60 * 1000,
-});
+export const GET = withRateLimit(handleGet, getRateLimit('music'));
+

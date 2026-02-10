@@ -143,14 +143,15 @@ describe('scenario-service', () => {
       expect(result).toHaveLength(3);
     });
 
-    it('should retry on word count issues but eventually accept after max retries', async () => {
+    it('should throw after retries exhausted on persistent word count issues', async () => {
       const invalidJson = createInvalidScenariosJson();
       // Service has MAX_RETRIES = 2, so we need to mock all 3 attempts (0, 1, 2)
       mockCreate.mockResolvedValue(createMockCompletion(invalidJson));
 
-      // After all retries, service accepts if schema validation passes
-      const result = await generateScenarios({ creativeBrief: validBrief });
-      expect(result).toHaveLength(3);
+      // withRetry throws when validation never succeeds
+      await expect(generateScenarios({ creativeBrief: validBrief })).rejects.toThrow(
+        /WORD COUNT ERROR/i
+      );
       // Verify retries were attempted
       expect(mockCreate).toHaveBeenCalledTimes(3); // Initial + 2 retries
     });

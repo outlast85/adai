@@ -5,6 +5,7 @@ import {
   getConfiguredImageProviders,
 } from '@/services/image-service';
 import { withRateLimit } from '@/lib/middleware/rate-limit';
+import { getRateLimit } from '@/lib/config/rate-limits';
 import { GenerateBeatImagesRequestSchema } from '@/lib/schemas';
 import { validateRequest } from '@/lib/api/validate-request';
 import { internalError, providerError, serviceUnavailableError } from '@/lib/api/error-response';
@@ -66,7 +67,5 @@ async function handlePost(request: NextRequest) {
 }
 
 // Rate limit: 60 requests per 15 minutes (image generation is expensive)
-export const POST = withRateLimit(handlePost, {
-  limit: 60,
-  window: 15 * 60 * 1000,
-});
+export const POST = withRateLimit(handlePost, getRateLimit('beats-images'));
+

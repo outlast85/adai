@@ -9,7 +9,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getKlingService } from '@/lib/video/kling-service';
 import { jobStorage } from '@/lib/storage/job-storage';
 import { getOrCreateSession, setSessionCookie } from '@/lib/session';
-import { withStrictRateLimit } from '@/lib/middleware/rate-limit';
+import { withRateLimit } from '@/lib/middleware/rate-limit';
+import { getRateLimit } from '@/lib/config/rate-limits';
 import { MultishotGenerateRequestSchema } from '@/lib/schemas';
 import { validateRequest } from '@/lib/api/validate-request';
 import { internalError } from '@/lib/api/error-response';
@@ -136,4 +137,4 @@ async function handlePost(request: NextRequest) {
 }
 
 // Strict rate limit: 10 requests per hour (very expensive)
-export const POST = withStrictRateLimit(handlePost);
+export const POST = withRateLimit(handlePost, getRateLimit('multishot-generate'));

@@ -13,6 +13,7 @@ import { MultishotPromptsRequestSchema, MultiShotPromptsResponseSchema } from '@
 import type { MultiShotPromptsResponse } from '@/lib/types';
 import { validateRequest } from '@/lib/api/validate-request';
 import { withRateLimit } from '@/lib/middleware/rate-limit';
+import { getRateLimit } from '@/lib/config/rate-limits';
 import { internalError, providerError } from '@/lib/api/error-response';
 
 async function handlePost(request: NextRequest) {
@@ -111,7 +112,5 @@ Return ONLY valid JSON following the schema in your instructions.`;
 }
 
 // Rate limit: 20 requests per 15 minutes
-export const POST = withRateLimit(handlePost, {
-  limit: 20,
-  window: 15 * 60 * 1000,
-});
+export const POST = withRateLimit(handlePost, getRateLimit('multishot-prompts'));
+
