@@ -77,6 +77,8 @@ const DEFAULT_MAX_POLL_ATTEMPTS = 120; // 10 minutes at 5s intervals
 export class VideoGenerationController extends EventEmitter {
   private state: GenerationState;
   private config: Required<ControllerConfig>;
+  /** Incremented on each generate/cancel to invalidate stale poll callbacks */
+  private generationId = 0;
 
   constructor(config: ControllerConfig = {}) {
     super();
@@ -259,13 +261,16 @@ export class VideoGenerationController extends EventEmitter {
 
     this.state.isPolling = true;
     this.state.pollAttempts = 0;
-    this.poll(jobId);
+    this.poll(jobId, this.generationId);
   }
 
   /**
    * Single poll iteration
    */
-  private async poll(jobId: string): Promise<void> {
+  private async poll(jobId: string, genId: number): Promise<void> {
+    // Bail out if this poll belongs to a stale generation
+    if (genId !== this.generationId) return;
+
     // Check if we've exceeded max attempts
     if (this.state.pollAttempts >= this.config.maxPollAttempts) {
       this.stopPolling();
@@ -288,6 +293,9 @@ export class VideoGenerationController extends EventEmitter {
         throw new Error(data.error || 'Failed to check status');
       }
 
+      // Bail out if cancelled while fetch was in-flight
+      if (genId !== this.generationId) return;
+
       // Update status
       this.updateStatus(data.status, data.progress ?? this.state.progress);
 
@@ -305,9 +313,10 @@ export class VideoGenerationController extends EventEmitter {
         return;
       }
 
-      // Schedule next poll
-      this.state.pollTimeout = setTimeout(() => this.poll(jobId), this.config.pollInterval);
+      // Schedule next poll (capture genId so stale callbacks bail out)
+      this.state.pollTimeout = setTimeout(() => this.poll(jobId, genId), this.config.pollInterval);
     } catch (error) {
+      if (genId !== this.generationId) return;
       this.stopPolling();
       const message = error instanceof Error ? error.message : 'Status check failed';
       this.emitError(message);
@@ -329,6 +338,9 @@ export class VideoGenerationController extends EventEmitter {
    * Cancel the current generation
    */
   cancel(): void {
+    // Invalidate any in-flight or scheduled poll callbacks
+    this.generationId++;
+
     // Close SSE connection
     if (this.state.eventSource) {
       this.state.eventSource.close();

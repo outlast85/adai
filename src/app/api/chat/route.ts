@@ -1,22 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { streamChat } from '@/services/chat-service';
 import { withRateLimit } from '@/lib/middleware/rate-limit';
-import type { Message, DiscoveryData } from '@/lib/types';
+import { MessageSchema, DiscoveryDataSchema } from '@/lib/schemas';
+
+const ChatRequestSchema = z.object({
+  messages: z.array(MessageSchema).min(1, 'At least one message is required'),
+  discoveryData: DiscoveryDataSchema.optional(),
+});
 
 async function handlePost(request: NextRequest) {
   try {
     const body = await request.json();
-    const { messages, discoveryData } = body as {
-      messages: Message[];
-      discoveryData?: DiscoveryData;
-    };
+    const parsed = ChatRequestSchema.safeParse(body);
 
-    if (!messages || !Array.isArray(messages)) {
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: 'Messages array is required' },
+        { error: 'Invalid request', details: parsed.error.issues.map(i => i.message) },
         { status: 400 }
       );
     }
+
+    const { messages, discoveryData } = parsed.data;
 
     // Create a readable stream from the async generator
     const encoder = new TextEncoder();

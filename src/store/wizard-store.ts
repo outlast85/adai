@@ -426,7 +426,8 @@ export const useWizardStore = create<WizardState & WizardActions>()(
       partialize: (state) => ({
         // Only persist these fields to localStorage
         currentStep: state.currentStep,
-        chatHistory: state.chatHistory,
+        // Cap chat history to prevent localStorage overflow (~5MB limit)
+        chatHistory: state.chatHistory.slice(-200),
         discoveryData: state.discoveryData,
         creativeBrief: state.creativeBrief,
         briefApproved: state.briefApproved,

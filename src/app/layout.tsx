@@ -24,7 +24,8 @@ export default function RootLayout({
         <style dangerouslySetInnerHTML={{ __html: `
           body { background: #0f0f1a; color: #fff; font-family: system-ui, -apple-system, sans-serif; margin: 0; }
         `}} />
-        {/* DEBUG: Catch JS errors and display them visually */}
+        {/* DEBUG: Catch JS errors and display them visually (dev only) */}
+        {process.env.NODE_ENV !== 'production' && (
         <script dangerouslySetInnerHTML={{ __html: `
           window.__errors = [];
           window.onerror = function(msg, url, line, col, err) {
@@ -41,6 +42,7 @@ export default function RootLayout({
             d.innerHTML = '<b>JS ERROR:</b><br>' + window.__errors.join('<br>');
           };
         `}} />
+        )}
       </head>
       <body className="bg-[#0f0f1a] text-white antialiased">
         <RootErrorBoundary>{children}</RootErrorBoundary>

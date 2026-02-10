@@ -51,9 +51,9 @@ async function handlePost(request: NextRequest) {
       );
     }
 
-    if (typeof beatNumber !== 'number' || beatNumber < 1) {
+    if (typeof beatNumber !== 'number' || beatNumber < 1 || beatNumber > 4) {
       return NextResponse.json(
-        { error: 'Valid beat number is required' },
+        { error: 'Valid beat number is required (1-4)' },
         { status: 400 }
       );
     }

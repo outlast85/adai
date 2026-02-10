@@ -240,6 +240,7 @@ export function useMultiShotGeneration(): MultiShotState & MultiShotActions {
         error: null,
         finalVideoUrl: null,
         isGenerating: true,
+        seed: config?.seed ?? null,
       });
 
       const controller = getController();
@@ -269,20 +270,41 @@ export function useMultiShotGeneration(): MultiShotState & MultiShotActions {
   );
 
   /**
+   * Revoke blob URLs to prevent memory leaks
+   */
+  const revokeBlobUrls = useCallback(() => {
+    setState((prev) => {
+      if (prev.finalVideoUrl && prev.finalVideoUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(prev.finalVideoUrl);
+      }
+      return prev;
+    });
+  }, []);
+
+  /**
    * Cancel the current generation
    */
   const cancel = useCallback(() => {
+    revokeBlobUrls();
     const controller = getController();
     controller.cancel();
     setState(initialState);
-  }, [getController]);
+  }, [getController, revokeBlobUrls]);
 
   /**
    * Reset state
    */
   const reset = useCallback(() => {
+    revokeBlobUrls();
     setState(initialState);
-  }, []);
+  }, [revokeBlobUrls]);
+
+  // Clean up blob URLs when component unmounts
+  useEffect(() => {
+    return () => {
+      revokeBlobUrls();
+    };
+  }, [revokeBlobUrls]);
 
   return {
     ...state,
