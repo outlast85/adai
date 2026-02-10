@@ -12,9 +12,9 @@ interface ImagePickerProps {
 }
 
 /**
- * ImagePicker - 1-of-3 image selector for a beat
+ * ImagePicker - image selector for a beat
  *
- * Displays 3 generated images in a row with selection state.
+ * Displays generated images with selection state.
  * Click to select one of the images.
  */
 export function ImagePicker({
@@ -25,7 +25,7 @@ export function ImagePicker({
   beatNumber,
   labels,
 }: ImagePickerProps) {
-  const [loadingStates, setLoadingStates] = useState<boolean[]>([true, true, true]);
+  const [loadingStates, setLoadingStates] = useState<boolean[]>([true]);
 
   const handleImageLoad = (index: number) => {
     setLoadingStates((prev) => {
@@ -37,39 +37,36 @@ export function ImagePicker({
 
   if (isLoading) {
     return (
-      <div className="grid grid-cols-3 gap-3">
-        {[0, 1, 2].map((index) => (
-          <div
-            key={index}
-            className="relative aspect-video bg-white/5 rounded-lg animate-pulse flex items-center justify-center"
+      <div className="flex justify-center">
+        <div
+          className="relative aspect-video w-full max-w-md bg-white/5 rounded-lg animate-pulse flex items-center justify-center"
+        >
+          <svg
+            className="w-8 h-8 text-gray-600 animate-spin"
+            fill="none"
+            viewBox="0 0 24 24"
           >
-            <svg
-              className="w-8 h-8 text-gray-600 animate-spin"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <circle
-                className="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                strokeWidth="4"
-              />
-              <path
-                className="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              />
-            </svg>
-            {/* Show style label while loading */}
-            {labels?.[index] && (
-              <div className="absolute top-2 left-2 bg-black/70 rounded-full px-2 py-0.5 text-xs text-white font-medium">
-                {labels[index]}
-              </div>
-            )}
-          </div>
-        ))}
+            <circle
+              className="opacity-25"
+              cx="12"
+              cy="12"
+              r="10"
+              stroke="currentColor"
+              strokeWidth="4"
+            />
+            <path
+              className="opacity-75"
+              fill="currentColor"
+              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+            />
+          </svg>
+          {/* Show style label while loading */}
+          {labels?.[0] && (
+            <div className="absolute top-2 left-2 bg-black/70 rounded-full px-2 py-0.5 text-xs text-white font-medium">
+              {labels[0]}
+            </div>
+          )}
+        </div>
       </div>
     );
   }
@@ -87,7 +84,7 @@ export function ImagePicker({
     <div
       role="radiogroup"
       aria-label={`Select image for beat ${beatNumber}`}
-      className="grid grid-cols-3 gap-3"
+      className="flex justify-center"
     >
       {images.map((imageSrc, index) => {
         const isSelected = selectedIndex === index;
@@ -100,7 +97,7 @@ export function ImagePicker({
             aria-label={`${labels?.[index] || `Image option ${index + 1}`}${isSelected ? ', selected' : ''}`}
             onClick={() => onSelect(index)}
             className={`
-              relative aspect-video rounded-lg overflow-hidden transition-all
+              relative aspect-video w-full max-w-md rounded-lg overflow-hidden transition-all
               focus:outline-none focus:ring-2 focus:ring-pink-500 focus:ring-offset-2 focus:ring-offset-[#0f0f1a]
               ${
                 isSelected

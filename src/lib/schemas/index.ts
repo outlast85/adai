@@ -242,7 +242,7 @@ export const BeatSchema = z.object({
   mood: z.string().min(1, 'Mood is required'),
   keyElements: z.array(z.string()).min(1, 'At least one key element is required'),
   images: z.array(z.string().url()).optional(),
-  selectedImage: z.number().min(0).max(2).optional(),
+  selectedImage: z.number().min(0).max(0).optional(),
 });
 
 // Complete beats response from Dani agent

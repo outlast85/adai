@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useWizardStore, useStoreHydrated } from '@/store/wizard-store';
 import { useMultiShotGeneration } from '@/hooks/useMultiShotGeneration';
@@ -46,13 +46,7 @@ export default function VideoPage() {
     ? { playbackUrl: multiShotVideoUrl, hlsUrl: '', thumbnailUrl: '', videoId: 'multishot' }
     : null;
 
-  const selectedStyle = useMemo((): BeatStyleKey => {
-    if (!beatsResponse?.beats) return 'cinematic';
-    const beat1 = beatsResponse.beats.find((b) => b.beatNumber === 1);
-    const styleIndex = beat1?.selectedImage ?? 0;
-    const styles: BeatStyleKey[] = ['cinematic', 'lifestyle', 'commercial'];
-    return styles[styleIndex] || 'cinematic';
-  }, [beatsResponse]);
+  const selectedStyle: BeatStyleKey = 'cinematic';
 
   const [compositionResult, setCompositionResult] = useState<CompositionResult | null>(null);
   const [isComposing, setIsComposing] = useState(false);
