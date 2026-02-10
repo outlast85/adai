@@ -19,6 +19,7 @@ import { extractFromNewMessage } from '@/lib/discovery-extractor';
 import { parseCarmenOutput } from '@/lib/carmen-parser';
 import { getVideoController } from '@/services/video-generation-controller';
 import { getTimeouts, type TimeoutOperation } from '@/lib/config/timeout-config';
+import { generateId } from '@/lib/utils/generate-id';
 import type {
   Message,
   CreativeBrief,
@@ -218,7 +219,7 @@ export class WizardOrchestrator extends EventEmitter {
 
       // Create user message
       const userMessage: Message = {
-        id: crypto.randomUUID(),
+        id: generateId(),
         role: 'user',
         content: content.trim(),
         timestamp: new Date(),
@@ -262,7 +263,7 @@ export class WizardOrchestrator extends EventEmitter {
 
         // Create assistant message
         const assistantMessage: Message = {
-          id: crypto.randomUUID(),
+          id: generateId(),
           role: 'assistant',
           content: accumulated,
           timestamp: new Date(),

@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react';
 import type { ImageUpload, ImageRole, ImageType } from '@/lib/types';
+import { generateId } from '@/lib/utils/generate-id';
 import { ImageDropZone } from './ImageDropZone';
 import { ImageCropperModal, type CropResult } from './ImageCropperModal';
 import { ImageCard } from './ImageCard';
@@ -68,7 +69,7 @@ export function ImageUploader({ onImagesChange, disabled, maxImages = DEFAULT_MA
       setError(`Image must be at least ${MIN_DIMENSION}x${MIN_DIMENSION} pixels`); return;
     }
     const base64 = await fileToBase64(file);
-    setCroppingImage({ id: crypto.randomUUID(), file, preview: base64 });
+    setCroppingImage({ id: generateId(), file, preview: base64 });
   }, [images.length, maxImages]);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
