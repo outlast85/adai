@@ -75,16 +75,16 @@ export function getDefaultProvider(): ImageProvider {
   }
 
   // Try providers in order of preference
-  const higgsField = getHiggsFieldProvider();
-  if (higgsField.isConfigured()) {
-    console.log('[ImageProviders] Using Higgsfield provider');
-    return higgsField;
-  }
-
   const fal = getFalProvider();
   if (fal.isConfigured()) {
     console.log('[ImageProviders] Using fal.ai provider');
     return fal;
+  }
+
+  const higgsField = getHiggsFieldProvider();
+  if (higgsField.isConfigured()) {
+    console.log('[ImageProviders] Using Higgsfield provider');
+    return higgsField;
   }
 
   throw new Error(
