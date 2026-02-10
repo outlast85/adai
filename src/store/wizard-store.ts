@@ -8,6 +8,7 @@ import type {
   CreativeBrief,
   Scenario,
   ImageUpload,
+  ImageType,
   VideoStatus,
   GeneratedVideo,
   ProductionPromptResult,
@@ -35,6 +36,7 @@ export interface WizardState {
 
   // Step 3: Images
   uploadedImages: ImageUpload[];
+  lockedImageType: ImageType | null;
 
   // Step 4: Scenarios
   scenarios: Scenario[];
@@ -78,6 +80,7 @@ export interface WizardActions {
   // Navigation
   setCurrentStep: (step: number) => void;
   canProceedToStep: (step: number) => boolean;
+  canNavigateToStep: (from: number, to: number) => boolean;
 
   // Step 1: Discovery
   addMessage: (message: Message) => void;
@@ -92,6 +95,7 @@ export interface WizardActions {
 
   // Step 3: Images
   setUploadedImages: (images: ImageUpload[]) => void;
+  lockImageType: (type: ImageType) => void;
   clearImages: () => void;
 
   // Step 4: Scenarios
@@ -179,6 +183,7 @@ const initialState: WizardState = {
 
   // Step 3: Images
   uploadedImages: [],
+  lockedImageType: null,
 
   // Step 4: Scenarios
   scenarios: [],
@@ -252,6 +257,17 @@ export const useWizardStore = create<WizardState & WizardActions>()(
         }
       },
 
+      canNavigateToStep: (from, to) => {
+        // Backward navigation is always allowed
+        if (to <= from) return true;
+        // Forward: check canProceedToStep for each intermediate step
+        const state = get();
+        for (let step = from + 1; step <= to; step++) {
+          if (!state.canProceedToStep(step)) return false;
+        }
+        return true;
+      },
+
       // Step 1: Discovery
       addMessage: (message) =>
         set((state) => ({
@@ -283,6 +299,8 @@ export const useWizardStore = create<WizardState & WizardActions>()(
 
       // Step 3: Images
       setUploadedImages: (images) => set({ uploadedImages: images }),
+
+      lockImageType: (type) => set({ lockedImageType: type }),
 
       clearImages: () => set({ uploadedImages: [] }),
 
@@ -432,6 +450,7 @@ export const useWizardStore = create<WizardState & WizardActions>()(
         creativeBrief: state.creativeBrief,
         briefApproved: state.briefApproved,
         uploadedImages: state.uploadedImages,
+        lockedImageType: state.lockedImageType,
         scenarios: state.scenarios,
         selectedScenario: state.selectedScenario,
         beatsResponse: state.beatsResponse,
@@ -445,6 +464,24 @@ export const useWizardStore = create<WizardState & WizardActions>()(
     }
   )
 );
+
+// Dev-mode consistency invariant checks
+if (process.env.NODE_ENV === 'development' && typeof window !== 'undefined') {
+  useWizardStore.subscribe((state) => {
+    if (state.briefApproved && !state.creativeBrief) {
+      console.error('[wizard-store] Invariant violation: briefApproved is true but creativeBrief is null');
+    }
+    if (state.selectedScenario && state.scenarios.length === 0) {
+      console.error('[wizard-store] Invariant violation: selectedScenario is set but scenarios array is empty');
+    }
+    if (state.beatsResponse && !state.selectedScenario) {
+      console.error('[wizard-store] Invariant violation: beatsResponse is set but no selectedScenario');
+    }
+    if (state.productionPrompt && !state.beatsResponse) {
+      console.error('[wizard-store] Invariant violation: productionPrompt is set but no beatsResponse');
+    }
+  });
+}
 
 // Hook to check if Zustand store has hydrated from localStorage.
 // Must be inside useEffect (client-only) since persist API doesn't exist on the server.

@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect } from 'react';
+import { useRouter, usePathname } from 'next/navigation';
 import { ProgressBar } from '@/components/wizard/ProgressBar';
-import { useWizardStore } from '@/store/wizard-store';
+import { useWizardStore, useStoreHydrated } from '@/store/wizard-store';
 
 export default function StepLayout({
   children,
@@ -11,8 +11,25 @@ export default function StepLayout({
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const hasHydrated = useStoreHydrated();
   const resetWizard = useWizardStore((state) => state.resetWizard);
+  const currentStep = useWizardStore((state) => state.currentStep);
+  const canNavigateToStep = useWizardStore((state) => state.canNavigateToStep);
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // URL guard: redirect if user navigates directly to a step they shouldn't access
+  useEffect(() => {
+    if (!hasHydrated) return;
+
+    const match = pathname.match(/\/step\/(\d+)/);
+    if (!match) return;
+
+    const urlStep = parseInt(match[1], 10);
+    if (urlStep >= 1 && urlStep <= 7 && !canNavigateToStep(currentStep, urlStep)) {
+      router.replace(`/step/${currentStep}`);
+    }
+  }, [hasHydrated, pathname, currentStep, canNavigateToStep, router]);
 
   const handleStartOver = () => {
     if (window.confirm('This will clear all your progress. Are you sure?')) {

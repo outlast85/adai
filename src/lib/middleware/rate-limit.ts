@@ -5,16 +5,27 @@ interface RateLimitEntry {
   resetAt: number;
 }
 
+export interface RateLimitResult {
+  allowed: boolean;
+  remaining: number;
+  resetAt: number;
+}
+
 /**
- * Simple in-memory rate limiter
- *
- * NOTE: This is not suitable for production with multiple server instances.
- * For production, use:
- * - Redis-based rate limiting (upstash/ratelimit)
- * - Cloudflare rate limiting
- * - Vercel Edge Config
+ * Rate limiter interface — implement this for alternative backends (e.g. Redis)
  */
-class RateLimiter {
+export interface IRateLimiter {
+  check(key: string, limit: number, windowMs: number): RateLimitResult;
+  destroy(): void;
+}
+
+/**
+ * In-memory rate limiter.
+ *
+ * NOTE: Not suitable for multi-instance production.
+ * TODO: When REDIS_URL is set, use Redis-backed implementation.
+ */
+class MemoryRateLimiter implements IRateLimiter {
   private store = new Map<string, RateLimitEntry>();
   private readonly cleanupInterval = 60000; // 1 minute
   private readonly maxEntries = 10000; // Maximum entries to prevent memory buildup
@@ -27,7 +38,7 @@ class RateLimiter {
     }
   }
 
-  check(key: string, limit: number, windowMs: number): { allowed: boolean; remaining: number; resetAt: number } {
+  check(key: string, limit: number, windowMs: number): RateLimitResult {
     const now = Date.now();
 
     // Enforce max entries to prevent memory buildup
@@ -64,9 +75,6 @@ class RateLimiter {
     }
   }
 
-  /**
-   * Clean up resources - call when shutting down
-   */
   destroy(): void {
     if (this.cleanupTimer) {
       clearInterval(this.cleanupTimer);
@@ -76,7 +84,18 @@ class RateLimiter {
   }
 }
 
-const rateLimiter = new RateLimiter();
+/**
+ * Create a rate limiter instance.
+ * Currently returns MemoryRateLimiter.
+ * TODO: Return Redis-backed limiter when REDIS_URL env var is set.
+ */
+export function createRateLimiter(): IRateLimiter {
+  return new MemoryRateLimiter();
+}
+
+const rateLimiter: IRateLimiter = createRateLimiter();
+
+export { MemoryRateLimiter };
 
 export interface RateLimitConfig {
   limit: number;      // Max requests

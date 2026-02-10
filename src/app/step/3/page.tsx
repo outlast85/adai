@@ -24,6 +24,7 @@ export default function ImagesPage() {
     creativeBrief,
     uploadedImages,
     setUploadedImages,
+    lockImageType,
   } = useWizardStore();
   const [localImages, setLocalImages] = useState<ImageUpload[]>(uploadedImages);
 
@@ -87,7 +88,10 @@ export default function ImagesPage() {
         </div>
       )}
 
-      <Navigation nextLabel={localImages.length > 0 ? 'Continue with Images' : 'Skip Images'} />
+      <Navigation
+        nextLabel={localImages.length > 0 ? 'Continue with Images' : 'Skip Images'}
+        onNext={() => lockImageType(imageType)}
+      />
     </div>
   );
 }

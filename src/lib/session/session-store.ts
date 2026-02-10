@@ -1,11 +1,10 @@
 /**
- * In-memory session store with automatic 24-hour TTL cleanup
+ * Session Store with pluggable backend
  *
  * Provides session management for tracking video job ownership.
- * Sessions are stored in memory and automatically cleaned up after 24 hours.
+ * Currently uses in-memory storage (suitable for single-instance deployments).
  *
- * NOTE: This is suitable for single-instance deployments.
- * For multi-instance production, use Redis or a distributed cache.
+ * TODO: When REDIS_URL is set, use Redis-backed implementation for multi-instance production.
  */
 
 export interface SessionData {
@@ -14,10 +13,24 @@ export interface SessionData {
   lastActivity: Date;
 }
 
+/**
+ * Session store interface — implement this for alternative backends (e.g. Redis)
+ */
+export interface ISessionStore {
+  create(): string;
+  get(sessionId: string): SessionData | null;
+  touch(sessionId: string): void;
+  exists(sessionId: string): boolean;
+  cleanup(): void;
+  size(): number;
+  destroy(): void;
+  delete(sessionId: string): boolean;
+}
+
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
 
-class SessionStore {
+class MemorySessionStore implements ISessionStore {
   private store = new Map<string, SessionData>();
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -28,10 +41,6 @@ class SessionStore {
     }
   }
 
-  /**
-   * Create a new session
-   * @returns The new session ID (UUID)
-   */
   create(): string {
     const sessionId = crypto.randomUUID();
     const now = new Date();
@@ -45,10 +54,6 @@ class SessionStore {
     return sessionId;
   }
 
-  /**
-   * Get a session by ID
-   * @returns Session data if valid and not expired, null otherwise
-   */
   get(sessionId: string): SessionData | null {
     const session = this.store.get(sessionId);
 
@@ -56,7 +61,6 @@ class SessionStore {
       return null;
     }
 
-    // Check if expired
     if (this.isExpired(session)) {
       this.store.delete(sessionId);
       return null;
@@ -65,10 +69,6 @@ class SessionStore {
     return session;
   }
 
-  /**
-   * Update session's lastActivity timestamp
-   * Extends the session's effective lifetime
-   */
   touch(sessionId: string): void {
     const session = this.store.get(sessionId);
 
@@ -78,17 +78,10 @@ class SessionStore {
     }
   }
 
-  /**
-   * Check if a session exists and is valid
-   */
   exists(sessionId: string): boolean {
     return this.get(sessionId) !== null;
   }
 
-  /**
-   * Remove expired sessions from the store
-   * Called automatically by cleanup timer
-   */
   cleanup(): void {
     const now = Date.now();
     let cleaned = 0;
@@ -105,25 +98,15 @@ class SessionStore {
     }
   }
 
-  /**
-   * Get the number of active sessions
-   */
   size(): number {
     return this.store.size;
   }
 
-  /**
-   * Check if a session is expired (older than 24 hours since last activity)
-   */
   private isExpired(session: SessionData): boolean {
     const now = Date.now();
     return now - session.lastActivity.getTime() > SESSION_TTL_MS;
   }
 
-  /**
-   * Destroy the session store and cleanup timer
-   * Call when shutting down the server
-   */
   destroy(): void {
     if (this.cleanupTimer) {
       clearInterval(this.cleanupTimer);
@@ -132,16 +115,22 @@ class SessionStore {
     this.store.clear();
   }
 
-  /**
-   * Delete a specific session
-   */
   delete(sessionId: string): boolean {
     return this.store.delete(sessionId);
   }
 }
 
+/**
+ * Create a session store instance.
+ * Currently returns MemorySessionStore.
+ * TODO: Return Redis-backed store when REDIS_URL env var is set.
+ */
+export function createSessionStore(): ISessionStore {
+  return new MemorySessionStore();
+}
+
 // Export singleton instance
-export const sessionStore = new SessionStore();
+export const sessionStore: ISessionStore = createSessionStore();
 
 // Export class for testing purposes
-export { SessionStore };
+export { MemorySessionStore, MemorySessionStore as SessionStore };
