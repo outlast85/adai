@@ -449,11 +449,16 @@ export const useWizardStore = create<WizardState & WizardActions>()(
         discoveryData: state.discoveryData,
         creativeBrief: state.creativeBrief,
         briefApproved: state.briefApproved,
-        uploadedImages: state.uploadedImages,
+        // Strip base64 data from uploaded images to avoid exceeding localStorage quota
+        uploadedImages: state.uploadedImages.map(({ base64, ...rest }) => ({ ...rest, base64: '' })),
         lockedImageType: state.lockedImageType,
         scenarios: state.scenarios,
         selectedScenario: state.selectedScenario,
-        beatsResponse: state.beatsResponse,
+        // Strip generated beat images (large base64 data URLs) to avoid quota errors
+        beatsResponse: state.beatsResponse ? {
+          ...state.beatsResponse,
+          beats: state.beatsResponse.beats.map((beat) => ({ ...beat, images: undefined })),
+        } : state.beatsResponse,
         productionPrompt: state.productionPrompt,
         // Audio config
         audioConfig: state.audioConfig,
