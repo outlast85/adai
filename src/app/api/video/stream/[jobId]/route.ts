@@ -3,6 +3,7 @@ import { getKlingService } from '@/lib/video/kling-service';
 import { jobStorage } from '@/lib/storage/job-storage';
 import { validateJobId } from '@/lib/utils/validation';
 import { verifySessionOwnership } from '@/lib/session';
+import { withRateLimit } from '@/lib/middleware/rate-limit';
 
 /**
  * SSE endpoint for real-time video generation status updates.
@@ -10,11 +11,13 @@ import { verifySessionOwnership } from '@/lib/session';
  * Polls Kling API internally and streams status updates to the client.
  * Supports both text2video and omni-video generation types.
  */
-export async function GET(
+async function handleGet(
   request: NextRequest,
-  { params }: { params: Promise<{ jobId: string }> }
 ) {
-  const { jobId } = await params;
+  // Extract jobId from URL path
+  const url = new URL(request.url);
+  const segments = url.pathname.split('/');
+  const jobId = segments[segments.length - 1];
 
   // Validate UUID format
   const validation = validateJobId(jobId);
@@ -96,7 +99,7 @@ export async function GET(
       const maxPolls = 120; // 10 min max
 
       const poll = async () => {
-        if (cancelled) return; // Exit if cancelled
+        if (cancelled) return;
 
         try {
           if (++polls > maxPolls) {
@@ -131,15 +134,13 @@ export async function GET(
           });
 
           if (klingStatus.status === 'completed' && klingStatus.videoUrl) {
-            // Check if URL is HLS (.m3u8) or direct video
             const isHlsUrl = klingStatus.videoUrl.includes('.m3u8') || klingStatus.videoUrl.includes('/hls/');
 
-            // Use Kling's video URL directly
             const result = {
               videoId: currentJob.klingJobId,
               playbackUrl: klingStatus.videoUrl,
-              hlsUrl: isHlsUrl ? klingStatus.videoUrl : klingStatus.videoUrl, // Same URL, player will detect format
-              thumbnailUrl: '', // Kling doesn't provide thumbnails
+              hlsUrl: isHlsUrl ? klingStatus.videoUrl : klingStatus.videoUrl,
+              thumbnailUrl: '',
             };
 
             await jobStorage.update(jobId, {
@@ -177,7 +178,6 @@ export async function GET(
     },
     cancel() {
       // Called when client closes connection
-      // (cleanup already handled by abort listener)
     },
   });
 
@@ -189,3 +189,9 @@ export async function GET(
     },
   });
 }
+
+// Rate limit: 10 SSE connections per minute
+export const GET = withRateLimit(handleGet, {
+  limit: 10,
+  window: 60 * 1000,
+});

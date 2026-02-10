@@ -63,7 +63,7 @@ export function BeatsDisplay({
 
       if (!response.ok) {
         const data = await response.json();
-        throw new Error(data.error || 'Failed to generate images');
+        throw new Error((typeof data.error === 'object' ? data.error.message : data.error) || 'Failed to generate images');
       }
 
       const data = await response.json();

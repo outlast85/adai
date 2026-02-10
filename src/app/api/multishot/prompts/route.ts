@@ -5,43 +5,23 @@
  * Uses the carmen-multishot.md prompt template.
  */
 
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { openai } from '@/lib/openai/client';
 import { loadPrompt } from '@/lib/prompts/loader';
 import { getAgentModel } from '@/lib/config/ai-models';
-import type { CreativeBrief, MultiShotPromptsResponse } from '@/lib/types';
-import { MultiShotPromptsResponseSchema } from '@/lib/schemas';
+import { MultishotPromptsRequestSchema, MultiShotPromptsResponseSchema } from '@/lib/schemas';
+import type { MultiShotPromptsResponse } from '@/lib/types';
+import { validateRequest } from '@/lib/api/validate-request';
+import { withRateLimit } from '@/lib/middleware/rate-limit';
+import { internalError, providerError } from '@/lib/api/error-response';
 
-interface ShotInput {
-  shotNumber: number;
-  imageUrl?: string;
-  beatPrompt?: string;
-}
-
-interface GeneratePromptsRequest {
-  shots: ShotInput[];
-  creativeBrief: CreativeBrief;
-  style: string;
-}
-
-export async function POST(request: NextRequest) {
+async function handlePost(request: NextRequest) {
   try {
-    const body = (await request.json()) as GeneratePromptsRequest;
-    const { shots, creativeBrief, style } = body;
+    const body = await request.json();
+    const validated = validateRequest(MultishotPromptsRequestSchema, body);
+    if (!validated.success) return validated.response;
 
-    if (!shots || shots.length < 2 || shots.length > 4) {
-      return NextResponse.json(
-        { error: 'Between 2 and 4 shots are required' },
-        { status: 400 }
-      );
-    }
-
-    if (!creativeBrief) {
-      return NextResponse.json(
-        { error: 'Creative brief is required' },
-        { status: 400 }
-      );
-    }
+    const { shots, creativeBrief, style } = validated.data;
 
     console.log('[MultiShot Prompts API] Generating prompts for', shots.length, 'shots');
 
@@ -101,7 +81,7 @@ Return ONLY valid JSON following the schema in your instructions.`;
 
     const content = completion.choices[0]?.message?.content;
     if (!content) {
-      throw new Error('No response from Carmen');
+      return providerError('No response from Carmen');
     }
 
     // Parse and validate response
@@ -111,7 +91,7 @@ Return ONLY valid JSON following the schema in your instructions.`;
       parsedResponse = MultiShotPromptsResponseSchema.parse(rawParsed);
     } catch (parseError) {
       console.error('[MultiShot Prompts API] Failed to parse response:', content);
-      throw new Error('Invalid response format from Carmen');
+      return providerError('Invalid response format from Carmen');
     }
 
     // Validate character limits
@@ -123,12 +103,15 @@ Return ONLY valid JSON following the schema in your instructions.`;
 
     console.log('[MultiShot Prompts API] Generated prompts for', parsedResponse.shots.length, 'shots');
 
-    return NextResponse.json(parsedResponse);
+    return Response.json(parsedResponse);
   } catch (error) {
     console.error('[MultiShot Prompts API] Error:', error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Prompt generation failed' },
-      { status: 500 }
-    );
+    return internalError(error instanceof Error ? error.message : 'Prompt generation failed');
   }
 }
+
+// Rate limit: 20 requests per 15 minutes
+export const POST = withRateLimit(handlePost, {
+  limit: 20,
+  window: 15 * 60 * 1000,
+});

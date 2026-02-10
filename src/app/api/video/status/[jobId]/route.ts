@@ -1,40 +1,32 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { getKlingService } from '@/lib/video/kling-service';
 import { jobStorage } from '@/lib/storage/job-storage';
 import { verifySessionOwnership } from '@/lib/session';
-
-// Type declaration for global rate limit storage
-declare global {
-  // eslint-disable-next-line no-var
-  var __statusRateLimits: Map<string, { count: number; resetAt: number }> | undefined;
-}
+import { withRateLimit } from '@/lib/middleware/rate-limit';
+import { notFoundError, internalError } from '@/lib/api/error-response';
 
 async function handleGet(
   request: NextRequest,
-  { params }: { params: Promise<{ jobId: string }> }
 ) {
   try {
-    const { jobId } = await params;
+    // Extract jobId from URL path
+    const url = new URL(request.url);
+    const segments = url.pathname.split('/');
+    const jobId = segments[segments.length - 1];
 
     const job = await jobStorage.get(jobId);
     if (!job) {
-      return NextResponse.json(
-        { error: 'Job not found' },
-        { status: 404 }
-      );
+      return notFoundError('Job not found');
     }
 
     // Verify session ownership (prevents IDOR vulnerability)
     if (!verifySessionOwnership(request, job.sessionId)) {
-      return NextResponse.json(
-        { error: 'Job not found' },
-        { status: 404 }
-      );
+      return notFoundError('Job not found');
     }
 
     // If already completed or failed, return cached result
     if (job.status === 'completed' || job.status === 'failed') {
-      return NextResponse.json({
+      return Response.json({
         status: job.status,
         progress: job.progress,
         result: job.result,
@@ -43,9 +35,8 @@ async function handleGet(
     }
 
     // Mock jobs: Should already be completed (created in completed state)
-    // This is a fallback in case status is still 'queued'
     if (job.klingJobId.startsWith('mock-')) {
-      return NextResponse.json({
+      return Response.json({
         status: 'completed',
         progress: 100,
         result: job.result,
@@ -82,7 +73,7 @@ async function handleGet(
 
     const updatedJob = await jobStorage.update(jobId, updates);
 
-    return NextResponse.json({
+    return Response.json({
       status: updatedJob?.status || klingStatus.status,
       progress: updatedJob?.progress || klingStatus.progress,
       result: updatedJob?.result,
@@ -90,68 +81,12 @@ async function handleGet(
     });
   } catch (error) {
     console.error('Video status API error:', error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return internalError(error instanceof Error ? error.message : 'Internal server error');
   }
 }
 
-/**
- * Rate-limited GET handler for video status
- * Limit: 100 requests per minute per IP
- * This prevents status polling abuse while allowing normal usage
- */
-export async function GET(
-  request: NextRequest,
-  context: { params: Promise<{ jobId: string }> }
-) {
-  // Apply rate limiting manually
-  const ip = request.headers.get('x-forwarded-for')?.split(',')[0] ||
-             request.headers.get('x-real-ip') ||
-             'unknown';
-
-  // Simple in-memory rate limit check (100/min)
-  const key = `status:${ip}`;
-  const now = Date.now();
-  const windowMs = 60 * 1000;
-  const limit = 100;
-
-  // Use a simple Map for rate limiting (shared with rate-limit.ts)
-  if (!globalThis.__statusRateLimits) {
-    globalThis.__statusRateLimits = new Map<string, { count: number; resetAt: number }>();
-  }
-
-  const entry = globalThis.__statusRateLimits.get(key);
-
-  if (entry && now < entry.resetAt) {
-    if (entry.count >= limit) {
-      return NextResponse.json(
-        { error: 'Too many requests', retryAfter: Math.ceil((entry.resetAt - now) / 1000) },
-        {
-          status: 429,
-          headers: {
-            'X-RateLimit-Limit': limit.toString(),
-            'X-RateLimit-Remaining': '0',
-            'Retry-After': Math.ceil((entry.resetAt - now) / 1000).toString(),
-          }
-        }
-      );
-    }
-    entry.count++;
-  } else {
-    globalThis.__statusRateLimits.set(key, { count: 1, resetAt: now + windowMs });
-  }
-
-  // Call the actual handler
-  const response = await handleGet(request, context);
-
-  // Add rate limit headers
-  const current = globalThis.__statusRateLimits.get(key);
-  if (current) {
-    response.headers.set('X-RateLimit-Limit', limit.toString());
-    response.headers.set('X-RateLimit-Remaining', Math.max(0, limit - current.count).toString());
-  }
-
-  return response;
-}
+// Rate limit: 100 requests per minute per IP
+export const GET = withRateLimit(handleGet, {
+  limit: 100,
+  window: 60 * 1000,
+});

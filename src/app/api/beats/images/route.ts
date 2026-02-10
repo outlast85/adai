@@ -1,62 +1,33 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import {
   generateBeatImages,
   isImageGenerationConfigured,
   getConfiguredImageProviders,
-  type BeatStyleKey,
 } from '@/services/image-service';
 import { withRateLimit } from '@/lib/middleware/rate-limit';
-import type { ImageProviderType, ImageModel } from '@/lib/types';
+import { GenerateBeatImagesRequestSchema } from '@/lib/schemas';
+import { validateRequest } from '@/lib/api/validate-request';
+import { internalError, providerError, serviceUnavailableError } from '@/lib/api/error-response';
 
 // Increase max duration for image generation
 export const maxDuration = 120; // 2 minutes
-
-interface GenerateBeatImagesRequest {
-  prompt: string;
-  beatNumber: number;
-  referenceImage?: {
-    base64: string;
-    mimeType: 'image/jpeg' | 'image/png';
-    description?: string;
-  };
-  previousBeatImage?: string; // base64 data URL of previous beat's selected image
-  style?: BeatStyleKey; // Style to use (required for beats after beat 1)
-  // Provider selection
-  provider?: ImageProviderType | 'kling';
-  model?: ImageModel;
-  seed?: number;
-}
 
 async function handlePost(request: NextRequest) {
   try {
     // Check if image generation is configured
     if (!isImageGenerationConfigured()) {
       const configuredProviders = getConfiguredImageProviders();
-      return NextResponse.json(
-        {
-          error: 'Image generation is not configured. Configure at least one provider: KLING_ACCESS_KEY/SECRET_KEY, FAL_KEY, or HIGGSFIELD_ACCESS_KEY/SECRET_KEY.',
-          configuredProviders,
-        },
-        { status: 503 }
+      return serviceUnavailableError(
+        'Image generation is not configured. Configure at least one provider: KLING_ACCESS_KEY/SECRET_KEY, FAL_KEY, or HIGGSFIELD_ACCESS_KEY/SECRET_KEY.',
+        { configuredProviders }
       );
     }
 
-    const body = (await request.json()) as GenerateBeatImagesRequest;
-    const { prompt, beatNumber, referenceImage, previousBeatImage, style, provider, model, seed } = body;
+    const body = await request.json();
+    const validated = validateRequest(GenerateBeatImagesRequestSchema, body);
+    if (!validated.success) return validated.response;
 
-    if (!prompt) {
-      return NextResponse.json(
-        { error: 'Image prompt is required' },
-        { status: 400 }
-      );
-    }
-
-    if (typeof beatNumber !== 'number' || beatNumber < 1 || beatNumber > 4) {
-      return NextResponse.json(
-        { error: 'Valid beat number is required (1-4)' },
-        { status: 400 }
-      );
-    }
+    const { prompt, beatNumber, referenceImage, previousBeatImage, style, provider, model, seed } = validated.data;
 
     console.log(`[API] Generating image for beat ${beatNumber}`, {
       provider: provider || 'default',
@@ -79,13 +50,10 @@ async function handlePost(request: NextRequest) {
     );
 
     if (result.error) {
-      return NextResponse.json(
-        { error: result.error },
-        { status: 500 }
-      );
+      return providerError(result.error);
     }
 
-    return NextResponse.json({
+    return Response.json({
       beatNumber,
       images: result.images,
       mimeType: result.mimeType,
@@ -93,10 +61,7 @@ async function handlePost(request: NextRequest) {
     });
   } catch (error) {
     console.error('Beat images API error:', error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return internalError(error instanceof Error ? error.message : 'Internal server error');
   }
 }
 

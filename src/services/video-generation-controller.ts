@@ -173,9 +173,10 @@ export class VideoGenerationController extends EventEmitter {
 
       if (!response.ok) {
         // Include validation details if present
-        let errorMessage = data.error || 'Failed to start video generation';
-        if (data.details && Array.isArray(data.details)) {
-          errorMessage += ': ' + data.details.join(', ');
+        let errorMessage = (typeof data.error === 'object' ? data.error.message : data.error) || 'Failed to start video generation';
+        const details = typeof data.error === 'object' ? data.error.details : data.details;
+        if (details && Array.isArray(details)) {
+          errorMessage += ': ' + details.join(', ');
         }
         throw new Error(errorMessage);
       }
@@ -290,7 +291,7 @@ export class VideoGenerationController extends EventEmitter {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || 'Failed to check status');
+        throw new Error((typeof data.error === 'object' ? data.error.message : data.error) || 'Failed to check status');
       }
 
       // Bail out if cancelled while fetch was in-flight

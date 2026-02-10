@@ -1,28 +1,17 @@
-import { NextRequest, NextResponse } from 'next/server';
-import {
-  streamProductionPrompt,
-  type ImageContext,
-} from '@/services/production-service';
+import { NextRequest } from 'next/server';
+import { streamProductionPrompt, type ImageContext } from '@/services/production-service';
 import { withRateLimit } from '@/lib/middleware/rate-limit';
-import type { CreativeBrief, Scenario } from '@/lib/types';
-
-interface ProductionRequest {
-  scenario: Scenario;
-  creativeBrief: CreativeBrief;
-  imageContext?: ImageContext;
-}
+import { GenerateProductionRequestSchema } from '@/lib/schemas';
+import { validateRequest } from '@/lib/api/validate-request';
+import { internalError } from '@/lib/api/error-response';
 
 async function handlePost(request: NextRequest) {
   try {
-    const body = (await request.json()) as ProductionRequest;
-    const { scenario, creativeBrief, imageContext } = body;
+    const body = await request.json();
+    const validated = validateRequest(GenerateProductionRequestSchema, body);
+    if (!validated.success) return validated.response;
 
-    if (!scenario || !creativeBrief) {
-      return NextResponse.json(
-        { error: 'Scenario and creative brief are required' },
-        { status: 400 }
-      );
-    }
+    const { scenario, creativeBrief, imageContext } = validated.data;
 
     // Create a readable stream from the async generator
     // Generator yields ACCUMULATED content on each chunk,
@@ -36,7 +25,7 @@ async function handlePost(request: NextRequest) {
           const generator = streamProductionPrompt({
             scenario,
             creativeBrief,
-            imageContext,
+            imageContext: imageContext as ImageContext | undefined,
           });
 
           for await (const accumulated of generator) {
@@ -64,10 +53,7 @@ async function handlePost(request: NextRequest) {
     });
   } catch (error) {
     console.error('Production API error:', error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return internalError(error instanceof Error ? error.message : 'Internal server error');
   }
 }
 

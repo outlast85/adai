@@ -1,20 +1,20 @@
 /**
  * Music API Route
  *
- * GET /api/audio/music
- *
- * Returns available music tracks and styles.
+ * GET /api/audio/music - Returns available music tracks and styles.
  *
  * Query parameters:
  * - style: Filter by music style (upbeat, dramatic, calm, etc.)
  * - duration: Target duration in seconds (returns best matches first)
  */
 
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { musicService, STYLE_INFO } from '@/lib/audio/music-service';
 import { MusicStyleSchema } from '@/lib/schemas';
+import { withRateLimit } from '@/lib/middleware/rate-limit';
+import { validationError, internalError } from '@/lib/api/error-response';
 
-export async function GET(request: NextRequest) {
+async function handleGet(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const styleParam = searchParams.get('style');
@@ -24,10 +24,7 @@ export async function GET(request: NextRequest) {
     if (styleParam) {
       const validationResult = MusicStyleSchema.safeParse(styleParam);
       if (!validationResult.success) {
-        return NextResponse.json(
-          { error: 'Invalid style', validStyles: Object.keys(STYLE_INFO) },
-          { status: 400 }
-        );
+        return validationError('Invalid style', { validStyles: Object.keys(STYLE_INFO) });
       }
 
       const style = validationResult.data;
@@ -37,14 +34,11 @@ export async function GET(request: NextRequest) {
       if (durationParam) {
         const targetDuration = parseInt(durationParam, 10);
         if (isNaN(targetDuration) || targetDuration < 1) {
-          return NextResponse.json(
-            { error: 'Duration must be a positive number' },
-            { status: 400 }
-          );
+          return validationError('Duration must be a positive number');
         }
 
         const tracks = musicService.findTracksForDuration(style, targetDuration);
-        return NextResponse.json({
+        return Response.json({
           style,
           styleInfo,
           targetDuration,
@@ -57,7 +51,7 @@ export async function GET(request: NextRequest) {
 
       // Return all tracks for the style
       const tracks = musicService.getTracksForStyle(style);
-      return NextResponse.json({
+      return Response.json({
         style,
         styleInfo,
         tracks: tracks.map((track) => ({
@@ -75,13 +69,18 @@ export async function GET(request: NextRequest) {
       trackCount: musicService.getTracksForStyle(style).length,
     }));
 
-    return NextResponse.json({
+    return Response.json({
       styles,
       totalTracks: styles.reduce((sum, s) => sum + s.trackCount, 0),
     });
   } catch (error) {
     console.error('[Music API] Error:', error);
-    const message = error instanceof Error ? error.message : 'Failed to fetch music data';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return internalError(error instanceof Error ? error.message : 'Failed to fetch music data');
   }
 }
+
+// Rate limit: 100 requests per 15 minutes (cheap listing)
+export const GET = withRateLimit(handleGet, {
+  limit: 100,
+  window: 15 * 60 * 1000,
+});

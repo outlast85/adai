@@ -320,7 +320,7 @@ export class WizardOrchestrator extends EventEmitter {
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
           throw new Error(
-            data.error || `Failed to generate scenarios: ${response.status}`
+            (typeof data.error === 'object' ? data.error.message : data.error) || `Failed to generate scenarios: ${response.status}`
           );
         }
 
@@ -396,7 +396,7 @@ export class WizardOrchestrator extends EventEmitter {
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
           throw new Error(
-            data.error || `Failed to generate beats: ${response.status}`
+            (typeof data.error === 'object' ? data.error.message : data.error) || `Failed to generate beats: ${response.status}`
           );
         }
 
@@ -475,7 +475,7 @@ export class WizardOrchestrator extends EventEmitter {
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
           throw new Error(
-            data.error || `Failed to generate production prompt: ${response.status}`
+            (typeof data.error === 'object' ? data.error.message : data.error) || `Failed to generate production prompt: ${response.status}`
           );
         }
 

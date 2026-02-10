@@ -3,63 +3,35 @@
  *
  * Generates images using fal.ai or Higgsfield for multi-shot video generation.
  * Each shot gets its own image with visual consistency via shared seed.
- *
- * Supports providers:
- * - fal.ai (Flux models)
- * - Higgsfield (Kling 3.0, Nano, Banana Pro)
  */
 
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import {
   getDefaultProvider,
   getAvailableProviders,
   getImageProvider,
-  type ImageProviderType,
-  type ImageModel,
 } from '@/services/image-providers';
-import { BEAT_STYLES, type BeatStyleKey } from '@/services/image-service';
+import { BEAT_STYLES } from '@/services/image-service';
+import { withRateLimit } from '@/lib/middleware/rate-limit';
+import { MultishotImagesRequestSchema } from '@/lib/schemas';
+import { validateRequest } from '@/lib/api/validate-request';
+import { internalError, serviceUnavailableError } from '@/lib/api/error-response';
 
-interface GenerateImageRequest {
-  prompt: string;
-  style: BeatStyleKey;
-  seed?: number;
-  shotNumber: number;
-  aspectRatio?: '16:9' | '9:16' | '1:1';
-  /** Optional: specify provider (fal or higgsfield) */
-  provider?: ImageProviderType;
-  /** Optional: specify model */
-  model?: ImageModel;
-}
-
-export async function POST(request: NextRequest) {
+async function handlePost(request: NextRequest) {
   try {
     // Check if any provider is configured
     const availableProviders = getAvailableProviders();
     if (availableProviders.length === 0) {
-      return NextResponse.json(
-        {
-          error: 'No image provider configured. Set FAL_KEY or HIGGSFIELD_ACCESS_KEY + HIGGSFIELD_SECRET_KEY.',
-        },
-        { status: 500 }
+      return serviceUnavailableError(
+        'No image provider configured. Set FAL_KEY or HIGGSFIELD_ACCESS_KEY + HIGGSFIELD_SECRET_KEY.'
       );
     }
 
-    const body = (await request.json()) as GenerateImageRequest;
-    const { prompt, style, seed, shotNumber, aspectRatio = '9:16', provider: requestedProvider, model } = body;
+    const body = await request.json();
+    const validated = validateRequest(MultishotImagesRequestSchema, body);
+    if (!validated.success) return validated.response;
 
-    if (!prompt) {
-      return NextResponse.json(
-        { error: 'Prompt is required' },
-        { status: 400 }
-      );
-    }
-
-    if (!shotNumber || shotNumber < 1 || shotNumber > 4) {
-      return NextResponse.json(
-        { error: 'Shot number must be between 1 and 4' },
-        { status: 400 }
-      );
-    }
+    const { prompt, style, seed, shotNumber, aspectRatio = '9:16', provider: requestedProvider, model } = validated.data;
 
     // Get the provider (requested or default)
     let imageProvider;
@@ -118,7 +90,7 @@ Visual consistency: Maintain cohesive color palette, lighting style, and aesthet
       seed: result.seed,
     });
 
-    return NextResponse.json({
+    return Response.json({
       imageUrl,
       seed: result.seed,
       shotNumber,
@@ -127,9 +99,12 @@ Visual consistency: Maintain cohesive color palette, lighting style, and aesthet
     });
   } catch (error) {
     console.error('[MultiShot Images API] Error:', error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Image generation failed' },
-      { status: 500 }
-    );
+    return internalError(error instanceof Error ? error.message : 'Image generation failed');
   }
 }
+
+// Rate limit: 20 requests per 15 minutes (costs money)
+export const POST = withRateLimit(handlePost, {
+  limit: 20,
+  window: 15 * 60 * 1000,
+});

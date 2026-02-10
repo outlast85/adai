@@ -384,3 +384,120 @@ export type MultiShotConfig = z.infer<typeof MultiShotConfigSchema>;
 export type MultiShotJob = z.infer<typeof MultiShotJobSchema>;
 export type MultiShotPrompt = z.infer<typeof MultiShotPromptSchema>;
 export type MultiShotPromptsResponse = z.infer<typeof MultiShotPromptsResponseSchema>;
+
+// ================================
+// API Request Schemas
+// ================================
+
+// Image context shared across AI service requests
+export const ImageContextSchema = z.object({
+  count: z.number().int().min(0).max(4),
+  roles: z.array(ImageRoleSchema),
+  images: z.array(z.object({
+    role: ImageRoleSchema,
+    imageType: ImageTypeSchema,
+    description: z.string().max(500).optional(),
+    base64: z.string().optional(),
+  })).optional(),
+});
+
+// POST /api/scenarios
+export const GenerateScenariosRequestSchema = z.object({
+  creativeBrief: CreativeBriefSchema,
+  feedback: z.string().max(2000).optional(),
+  previousScenarios: z.array(ScenarioSchema).optional(),
+  imageContext: ImageContextSchema.optional(),
+});
+
+// POST /api/beats
+export const GenerateBeatsRequestSchema = z.object({
+  scenario: ScenarioSchema,
+  imageContext: ImageContextSchema.optional(),
+});
+
+// POST /api/production
+export const GenerateProductionRequestSchema = z.object({
+  scenario: ScenarioSchema,
+  creativeBrief: CreativeBriefSchema,
+  imageContext: ImageContextSchema.optional(),
+});
+
+// POST /api/video/generate
+export const GenerateVideoRequestSchema = z.object({
+  prompt: z.string().min(1, 'Prompt is required').max(2500),
+  options: z.object({
+    duration: z.union([z.literal(5), z.literal(10), z.literal(20), z.literal(30)]).optional(),
+    aspectRatio: z.enum(['16:9', '9:16', '1:1']).optional(),
+    negativePrompt: z.string().max(1000).optional(),
+    cfgScale: z.number().min(0).max(1).optional(),
+    images: z.array(ImageUploadSchema).max(4).optional(),
+    cameraControl: CameraControlPresetSchema.optional(),
+    advancedCameraControl: AdvancedCameraControlSchema.optional(),
+  }).optional(),
+});
+
+// POST /api/beats/images
+export const GenerateBeatImagesRequestSchema = z.object({
+  prompt: z.string().min(1, 'Image prompt is required').max(2000),
+  beatNumber: z.number().int().min(1).max(4),
+  referenceImage: z.object({
+    base64: z.string().min(1),
+    mimeType: z.enum(['image/jpeg', 'image/png']),
+    description: z.string().max(500).optional(),
+  }).optional(),
+  previousBeatImage: z.string().optional(),
+  style: z.enum(['cinematic', 'lifestyle', 'commercial']).optional(),
+  provider: z.enum(['fal', 'higgsfield', 'kling']).optional(),
+  model: ImageModelSchema.optional(),
+  seed: z.number().optional(),
+});
+
+// POST /api/multishot/generate
+export const MultishotGenerateRequestSchema = z.object({
+  shotNumber: z.number().int().min(1).max(4),
+  prompt: z.string().min(1, 'Prompt is required').max(2500),
+  imageUrl: z.string().optional(),
+  duration: z.number().min(2).max(30).optional(),
+  aspectRatio: z.enum(['16:9', '9:16', '1:1']).optional(),
+});
+
+// POST /api/multishot/images
+export const MultishotImagesRequestSchema = z.object({
+  prompt: z.string().min(1, 'Prompt is required').max(2000),
+  style: z.enum(['cinematic', 'lifestyle', 'commercial']),
+  seed: z.number().optional(),
+  shotNumber: z.number().int().min(1).max(4),
+  aspectRatio: z.enum(['16:9', '9:16', '1:1']).optional(),
+  provider: ImageProviderTypeSchema.optional(),
+  model: ImageModelSchema.optional(),
+});
+
+// POST /api/multishot/prompts
+export const MultishotPromptsRequestSchema = z.object({
+  shots: z.array(z.object({
+    shotNumber: z.number().int().min(1),
+    imageUrl: z.string().optional(),
+    beatPrompt: z.string().optional(),
+  })).min(2).max(4),
+  creativeBrief: CreativeBriefSchema,
+  style: z.string().min(1),
+});
+
+// POST /api/multishot/stitch
+export const MultishotStitchRequestSchema = z.object({
+  videoUrls: z.array(z.string().url()).min(2).max(4),
+  clipDurations: z.array(z.number().min(1)).optional(),
+  crossfadeDuration: z.number().min(0).max(2).optional(),
+});
+
+// Request types
+export type ImageContext = z.infer<typeof ImageContextSchema>;
+export type GenerateScenariosRequest = z.infer<typeof GenerateScenariosRequestSchema>;
+export type GenerateBeatsRequest = z.infer<typeof GenerateBeatsRequestSchema>;
+export type GenerateProductionRequest = z.infer<typeof GenerateProductionRequestSchema>;
+export type GenerateVideoRequest = z.infer<typeof GenerateVideoRequestSchema>;
+export type GenerateBeatImagesRequest = z.infer<typeof GenerateBeatImagesRequestSchema>;
+export type MultishotGenerateRequest = z.infer<typeof MultishotGenerateRequestSchema>;
+export type MultishotImagesRequest = z.infer<typeof MultishotImagesRequestSchema>;
+export type MultishotPromptsRequest = z.infer<typeof MultishotPromptsRequestSchema>;
+export type MultishotStitchRequest = z.infer<typeof MultishotStitchRequestSchema>;

@@ -1,26 +1,17 @@
 /**
  * TTS API Route
  *
- * POST /api/audio/tts
- *
- * Generates speech audio from text using OpenAI TTS.
- *
- * Request body:
- * {
- *   text: string;       // Required: Text to convert to speech
- *   voice?: string;     // Optional: Voice ID (alloy, echo, fable, onyx, nova, shimmer)
- *   speed?: number;     // Optional: Speech speed (0.25 to 4.0, default 1.0)
- *   format?: string;    // Optional: Output format (mp3, opus, aac, flac)
- *   quality?: string;   // Optional: Quality level (fast, hd)
- * }
- *
- * Response: audio/mpeg stream
+ * POST /api/audio/tts - Generates speech audio from text using OpenAI TTS.
+ * GET /api/audio/tts - Returns available voices and configuration limits.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { ttsService } from '@/lib/audio/tts-service';
 import { TTSVoiceSchema } from '@/lib/schemas';
+import { validateRequest } from '@/lib/api/validate-request';
+import { withRateLimit } from '@/lib/middleware/rate-limit';
+import { validationError, internalError } from '@/lib/api/error-response';
 
 // Request validation schema
 const TTSRequestSchema = z.object({
@@ -31,24 +22,19 @@ const TTSRequestSchema = z.object({
   quality: z.enum(['fast', 'hd']).optional(),
 });
 
-export async function POST(request: NextRequest) {
+async function handlePost(request: NextRequest) {
   try {
-    // Parse request body
-    const body = await request.json();
-
-    // Validate request
-    const validationResult = TTSRequestSchema.safeParse(body);
-    if (!validationResult.success) {
-      const errors = validationResult.error.issues
-        .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
-        .join('; ');
-      return NextResponse.json(
-        { error: 'Validation failed', details: errors },
-        { status: 400 }
-      );
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return validationError('Invalid JSON in request body');
     }
 
-    const { text, voice, speed, format, quality } = validationResult.data;
+    const validated = validateRequest(TTSRequestSchema, body);
+    if (!validated.success) return validated.response;
+
+    const { text, voice, speed, format, quality } = validated.data;
 
     // Generate TTS audio
     const result = await ttsService.generateNarration({
@@ -66,26 +52,20 @@ export async function POST(request: NextRequest) {
         'Content-Type': result.contentType,
         'Content-Length': result.audioBuffer.byteLength.toString(),
         'X-Audio-Duration': result.durationSeconds.toString(),
-        'Cache-Control': 'public, max-age=86400', // Cache for 24 hours
+        'Cache-Control': 'public, max-age=86400',
       },
     });
   } catch (error) {
     console.error('[TTS API] Error:', error);
-
-    if (error instanceof SyntaxError) {
-      return NextResponse.json(
-        { error: 'Invalid JSON in request body' },
-        { status: 400 }
-      );
-    }
-
-    const message = error instanceof Error ? error.message : 'TTS generation failed';
-    return NextResponse.json(
-      { error: message },
-      { status: 500 }
-    );
+    return internalError(error instanceof Error ? error.message : 'TTS generation failed');
   }
 }
+
+// Rate limit: 30 requests per 15 minutes (costs money per call)
+export const POST = withRateLimit(handlePost, {
+  limit: 30,
+  window: 15 * 60 * 1000,
+});
 
 // GET endpoint for voice info
 export async function GET() {

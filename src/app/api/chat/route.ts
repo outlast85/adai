@@ -1,8 +1,10 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { streamChat } from '@/services/chat-service';
 import { withRateLimit } from '@/lib/middleware/rate-limit';
 import { MessageSchema, DiscoveryDataSchema } from '@/lib/schemas';
+import { validateRequest } from '@/lib/api/validate-request';
+import { internalError } from '@/lib/api/error-response';
 
 const ChatRequestSchema = z.object({
   messages: z.array(MessageSchema).min(1, 'At least one message is required'),
@@ -12,16 +14,10 @@ const ChatRequestSchema = z.object({
 async function handlePost(request: NextRequest) {
   try {
     const body = await request.json();
-    const parsed = ChatRequestSchema.safeParse(body);
+    const validated = validateRequest(ChatRequestSchema, body);
+    if (!validated.success) return validated.response;
 
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Invalid request', details: parsed.error.issues.map(i => i.message) },
-        { status: 400 }
-      );
-    }
-
-    const { messages, discoveryData } = parsed.data;
+    const { messages, discoveryData } = validated.data;
 
     // Create a readable stream from the async generator
     const encoder = new TextEncoder();
@@ -49,10 +45,7 @@ async function handlePost(request: NextRequest) {
     });
   } catch (error) {
     console.error('Chat API error:', error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Internal server error' },
-      { status: 500 }
-    );
+    return internalError(error instanceof Error ? error.message : 'Internal server error');
   }
 }
 

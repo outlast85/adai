@@ -432,7 +432,7 @@ export class MultiShotVideoController extends EventEmitter {
       }
 
       if (data.status === 'failed') {
-        throw new Error(data.error || 'Video generation failed');
+        throw new Error((typeof data.error === 'object' ? data.error.message : data.error) || 'Video generation failed');
       }
 
       await new Promise((resolve) => setTimeout(resolve, pollInterval));

@@ -86,7 +86,7 @@ export default function ProductionPage() {
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || 'Failed to generate preview');
+        throw new Error((typeof data.error === 'object' ? data.error.message : data.error) || 'Failed to generate preview');
       }
 
       const audioBlob = await response.blob();

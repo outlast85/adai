@@ -71,9 +71,7 @@ describe('Video API Ownership', () => {
         },
       });
 
-      const response = await statusHandler(request, {
-        params: Promise.resolve({ jobId }),
-      });
+      const response = await statusHandler(request);
 
       expect(response.status).toBe(200);
       const data = await response.json();
@@ -104,14 +102,12 @@ describe('Video API Ownership', () => {
         },
       });
 
-      const response = await statusHandler(request, {
-        params: Promise.resolve({ jobId }),
-      });
+      const response = await statusHandler(request);
 
       // Should return 404 (not 403) to avoid information leakage
       expect(response.status).toBe(404);
       const data = await response.json();
-      expect(data.error).toBe('Job not found');
+      expect(data.error.message).toBe('Job not found');
     });
 
     it('returns 404 when no session cookie present', async () => {
@@ -131,13 +127,11 @@ describe('Video API Ownership', () => {
       // Create request without session cookie
       const request = new NextRequest(`http://localhost/api/video/status/${jobId}`);
 
-      const response = await statusHandler(request, {
-        params: Promise.resolve({ jobId }),
-      });
+      const response = await statusHandler(request);
 
       expect(response.status).toBe(404);
       const data = await response.json();
-      expect(data.error).toBe('Job not found');
+      expect(data.error.message).toBe('Job not found');
     });
 
     it('returns 404 for non-existent job', async () => {
@@ -152,13 +146,11 @@ describe('Video API Ownership', () => {
         },
       });
 
-      const response = await statusHandler(request, {
-        params: Promise.resolve({ jobId }),
-      });
+      const response = await statusHandler(request);
 
       expect(response.status).toBe(404);
       const data = await response.json();
-      expect(data.error).toBe('Job not found');
+      expect(data.error.message).toBe('Job not found');
     });
 
     it('allows access to legacy jobs without sessionId (backward compatibility)', async () => {
@@ -188,9 +180,7 @@ describe('Video API Ownership', () => {
         },
       });
 
-      const response = await statusHandler(request, {
-        params: Promise.resolve({ jobId }),
-      });
+      const response = await statusHandler(request);
 
       // Should allow access for backward compatibility
       expect(response.status).toBe(200);
@@ -221,9 +211,7 @@ describe('Video API Ownership', () => {
         },
       });
 
-      const response = await statusHandler(request, {
-        params: Promise.resolve({ jobId }),
-      });
+      const response = await statusHandler(request);
 
       // Check rate limit headers are present
       expect(response.headers.get('X-RateLimit-Limit')).toBe('100');
@@ -253,9 +241,7 @@ describe('Video API Ownership', () => {
         },
       });
 
-      const response = await statusHandler(request, {
-        params: Promise.resolve({ jobId }),
-      });
+      const response = await statusHandler(request);
 
       // Should successfully authenticate
       expect(response.status).toBe(200);
@@ -281,9 +267,7 @@ describe('Video API Ownership', () => {
         },
       });
 
-      const response = await statusHandler(request, {
-        params: Promise.resolve({ jobId }),
-      });
+      const response = await statusHandler(request);
 
       // Should fail because no adai_session cookie
       expect(response.status).toBe(404);

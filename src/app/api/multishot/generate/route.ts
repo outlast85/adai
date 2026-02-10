@@ -9,14 +9,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getKlingService } from '@/lib/video/kling-service';
 import { jobStorage } from '@/lib/storage/job-storage';
 import { getOrCreateSession, setSessionCookie } from '@/lib/session';
-
-interface GenerateVideoRequest {
-  shotNumber: number;
-  prompt: string;
-  imageUrl?: string;
-  duration?: number;
-  aspectRatio?: '16:9' | '9:16' | '1:1';
-}
+import { withStrictRateLimit } from '@/lib/middleware/rate-limit';
+import { MultishotGenerateRequestSchema } from '@/lib/schemas';
+import { validateRequest } from '@/lib/api/validate-request';
+import { internalError } from '@/lib/api/error-response';
 
 // Demo video URLs for mock mode (3-second clips)
 const MOCK_VIDEO_URLS = [
@@ -25,27 +21,16 @@ const MOCK_VIDEO_URLS = [
   'https://videos.pexels.com/video-files/3571264/3571264-uhd_1440_2560_30fps.mp4',
 ];
 
-export async function POST(request: NextRequest) {
+async function handlePost(request: NextRequest) {
   try {
     // Get or create session
     const sessionId = getOrCreateSession(request);
 
-    const body = (await request.json()) as GenerateVideoRequest;
-    const { shotNumber, prompt, imageUrl, duration = 5, aspectRatio = '9:16' } = body;
+    const body = await request.json();
+    const validated = validateRequest(MultishotGenerateRequestSchema, body);
+    if (!validated.success) return validated.response;
 
-    if (!prompt) {
-      return NextResponse.json(
-        { error: 'Prompt is required' },
-        { status: 400 }
-      );
-    }
-
-    if (!shotNumber || shotNumber < 1 || shotNumber > 4) {
-      return NextResponse.json(
-        { error: 'Shot number must be between 1 and 4' },
-        { status: 400 }
-      );
-    }
+    const { shotNumber, prompt, imageUrl, duration = 5, aspectRatio = '9:16' } = validated.data;
 
     console.log(`[MultiShot Generate API] Starting video generation for shot ${shotNumber}:`, {
       promptLength: prompt.length,
@@ -146,9 +131,9 @@ export async function POST(request: NextRequest) {
     return response;
   } catch (error) {
     console.error('[MultiShot Generate API] Error:', error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Video generation failed' },
-      { status: 500 }
-    );
+    return internalError(error instanceof Error ? error.message : 'Video generation failed');
   }
 }
+
+// Strict rate limit: 10 requests per hour (very expensive)
+export const POST = withStrictRateLimit(handlePost);
