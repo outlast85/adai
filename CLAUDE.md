@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-ADAI v2 is an AI-powered video advertising production system built as a multi-step wizard. Users progress through 7 steps: Discovery (chat with Abil agent) → Brief Review → Image Upload → Scenario Selection → Storyboard (Dani beats + DALL-E images) → Production Prompt → Video Generation.
+ADAI v2 is an AI-powered video advertising production system built as a multi-step wizard. Users progress through 7 steps: Discovery (chat with Abil agent) → Brief Review → Image Upload → Scenario Selection → Storyboard (Dani beats + image generation) → Production Prompt → Video Generation.
 
 **Tech Stack:** Next.js 16, React 19, Tailwind CSS 4, Zustand (state), Zod (validation), OpenAI GPT models, Kling AI (video generation), Vitest (testing)
 
@@ -22,21 +22,26 @@ npm run test:coverage  # Run tests with coverage
 # Run a single test file
 npx vitest run src/lib/__tests__/discovery-extractor.test.ts
 
-# Run dev server with ngrok tunnel (for mobile testing)
-npm run dev:ngrok    # Start dev server + ngrok tunnel
+# Run tests matching a pattern
+npx vitest run --reporter=verbose -t "should extract brief"
+
+# Run tests in a specific directory
+npx vitest run src/services/__tests__/
 
 # E2E Testing (Playwright)
 npm run test:e2e        # Run Playwright E2E tests
 npm run test:e2e:ui     # Run E2E tests with interactive UI
-npm run test:e2e:debug  # Run E2E tests in debug mode
 
 # Model switching (for testing with different OpenAI models)
-npm run models       # Show current model configuration
-npm run model:4o     # Switch to gpt-4o
-npm run model:4o-mini  # Switch to gpt-4o-mini (cheap testing)
-npm run model:5.2    # Switch to gpt-5.2 (quality)
-npm run model:o1     # Switch to o1-preview
-npm run model:o1-mini  # Switch to o1-mini
+npm run models          # Show current model configuration
+npm run model:4o-mini   # Switch to gpt-4o-mini (cheap testing)
+npm run model:4o        # Switch to gpt-4o
+npm run model:5.2       # Switch to gpt-5.2 (quality)
+npm run model:o1        # Switch to o1-preview
+npm run model:o1-mini   # Switch to o1-mini
+
+# Mobile testing
+npm run dev:ngrok       # Start dev server + ngrok tunnel
 ```
 
 ## Environment Variables
@@ -51,18 +56,15 @@ KLING_API_ENDPOINT=      # Default: https://api.klingai.com/v1
 
 Optional for Multi-Shot Mode (image generation):
 ```
-# Option 1: fal.ai (Flux models)
-FAL_KEY=                 # fal.ai API key
-FAL_DEFAULT_MODEL=       # Default: flux-dev (options: flux-dev, flux-pro, flux-schnell)
-
-# Option 2: Higgsfield (Kling 3.0, Nano, Banana Pro)
+FAL_KEY=                 # fal.ai API key (Flux models)
 HIGGSFIELD_ACCESS_KEY=   # Higgsfield API access key
 HIGGSFIELD_SECRET_KEY=   # Higgsfield API secret key
-HIGGSFIELD_API_ENDPOINT= # Default: https://api.higgsfield.ai/v1
-HIGGSFIELD_DEFAULT_MODEL= # Default: kling-3.0 (options: kling-3.0, nano, banana-pro)
+IMAGE_PROVIDER=          # Options: fal, higgsfield (auto-detects if not set)
+```
 
-# Provider selection (auto-detects if not set)
-IMAGE_PROVIDER=          # Options: fal, higgsfield
+Optional:
+```
+API_AUTH_KEY=             # API key for auth middleware (disabled if unset)
 ```
 
 ## Architecture
@@ -71,16 +73,14 @@ IMAGE_PROVIDER=          # Options: fal, higgsfield
 ```
 /step/1  Discovery     - Chat with Abil agent, extracts Creative Brief
 /step/2  Brief Review  - Edit/approve 9-field brief form
-/step/3  Image Upload  - Optional image upload with cropping
+/step/3  Image Upload  - Optional image upload with cropping, locks imageType on proceed
 /step/4  Scenarios     - Bisli generates 3 scripts, user picks one
-/step/5  Storyboard    - Dani generates 3-4 beats, Kling AI creates images per beat
+/step/5  Storyboard    - Dani generates 3-4 beats, image generation per beat
 /step/6  Production    - Carmen creates video prompt from script
 /step/7  Video         - Generate video via Kling AI with SSE progress
 ```
 
 ### Orchestration Layer
-
-The wizard uses a centralized `WizardOrchestrator` (`src/lib/wizard-orchestrator.ts`) that handles all workflow logic:
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -92,9 +92,9 @@ The wizard uses a centralized `WizardOrchestrator` (`src/lib/wizard-orchestrator
 ┌─────────────────────────────────────────────────────────────┐
 │                   WizardOrchestrator                         │
 │  - sendMessage()        - Request locking (prevents dupes)  │
-│  - generateScenarios()  - 60s overall timeout               │
-│  - generateBeats()      - Dani storyboard generation        │
-│  - generateProduction() - 30s per-chunk streaming timeout   │
+│  - generateScenarios()  - Model-aware dynamic timeouts      │
+│  - generateBeats()      - AbortController tracking          │
+│  - generateProduction() - cancelAll() for cleanup           │
 │  - generateVideo()      - EventEmitter for debugging        │
 └────────────────────────┬────────────────────────────────────┘
                          │ updates
@@ -105,55 +105,108 @@ The wizard uses a centralized `WizardOrchestrator` (`src/lib/wizard-orchestrator
 └─────────────────────────────────────────────────────────────┘
 ```
 
-**Key Orchestrator Features:**
-- **Request locking** via promise chain - prevents duplicate API calls from double-clicks
-- **Streaming with timeout** - 60s overall, 30s per-chunk for streaming responses
-- Emits events: `chat:start`, `chat:chunk`, `chat:complete`, `scenarios:complete`, `beats:complete`, `production:chunk`, etc.
-
 ### Hooks
 
-- `useOrchestrator()` - Wraps WizardOrchestrator with Zustand integration. Returns `{ sendMessage, generateScenarios, generateBeats, generateProduction, generateVideo, isLocked }`
-- `useVideoGeneration()` - Wraps VideoGenerationController for SSE/polling. Returns `{ status, progress, result, error, isGenerating, generateVideo, cancelGeneration }`
-- `useMultiShotGeneration()` - Multi-shot video generation. Returns `{ stage, shots, progress, seed, generate, cancel, reset }`
+- `useOrchestrator()` — Wraps WizardOrchestrator with Zustand integration. Returns `{ sendMessage, generateScenarios, generateBeats, generateProduction, generateVideo, cancelAll, isLocked }`
+- `useVideoGeneration()` — SSE/polling with beforeunload guard and cancel-on-unmount. Returns `{ status, progress, result, error, isGenerating, generateVideo, cancelGeneration }`
+- `useMultiShotGeneration()` — Multi-shot with partial failure recovery. Returns `{ stage, shots, progress, seed, generate, cancel, reset, retryFailed, hasPartialFailure, ffmpegCapability }`
 
 ### State Management (Zustand)
 
 Single store (`src/store/wizard-store.ts`) with localStorage persistence:
-- `canProceedToStep(n)` enforces navigation rules
-- Persisted: chatHistory, discoveryData, creativeBrief, scenarios, selectedScenario, beatsResponse, productionPrompt, uploadedImages, audioConfig
+- `canProceedToStep(n)` — per-step data requirements (brief → approval → scenario → beats → production)
+- `canNavigateToStep(from, to)` — backward always OK, forward checks all intermediates
+- `lockedImageType` — immutable image type (product/logo), locked at Step 3→4 transition
+- URL guard in `src/app/step/layout.tsx` redirects unauthorized direct URL navigation
+- Dev-mode invariant checks via store subscription (e.g. `briefApproved && !creativeBrief`)
+- Persisted (capped at 200 chat messages): chatHistory, discoveryData, creativeBrief, scenarios, selectedScenario, beatsResponse, productionPrompt, uploadedImages, lockedImageType, audioConfig, multiShotConfig
 
 ### AI Agents (4 Agents)
 
 Configured in `src/lib/config/ai-models.ts`, system prompts in `prompts/`:
-- **Abil** (`prompts/abil.md`) - Discovery chat, extracts Creative Brief from conversation
-- **Bisli** (`prompts/bisli.md`) - Generates 3 single-scene ad scenarios (10-second videos)
-- **Dani** (`prompts/dani.md`) - Converts scenarios to visual beats/storyboard with image prompts
-- **Carmen** (`prompts/carmen.md`) - Creates production prompts for video generation
+- **Abil** (`prompts/abil.md`) — Discovery chat, extracts Creative Brief from conversation
+- **Bisli** (`prompts/bisli.md`) — Generates 3 single-scene ad scenarios (10-second videos)
+- **Dani** (`prompts/dani.md`) — Converts scenarios to visual beats/storyboard with image prompts
+- **Carmen** (`prompts/carmen.md`, `prompts/carmen-multishot.md`) — Creates production prompts for video generation (single-shot and multi-shot variants)
+
+**Prompt files:**
+- `prompts/{agent}.md` — Main system prompts with `{{include:name}}` directives
+- `prompts/lib/input-safety.md` — Shared input safety block included in all agent prompts
+- `prompts/bislipromptsbase.md` — Bisli knowledge base: ad script structure, timing, hooks, platform tuning, quality checklist
+- `prompts/danipromptsbase.md` — Dani knowledge base: visual beat creation reference
+- `prompts/carmenpromptsbase.md` — Carmen knowledge base: production prompt writing reference
+
+Include directives: `{{include:name}}` resolved from `prompts/lib/{name}.md` by the prompt loader.
 
 ### Services Layer
 
-- `src/services/chat-service.ts` - Abil streaming chat
-- `src/services/scenario-service.ts` - Bisli single-scene generation
-- `src/services/beats-service.ts` - Dani beats/storyboard generation
-- `src/services/image-service.ts` - Kling AI image generation for beats (3 styles for Beat 1, auto-generate others)
-- `src/services/production-service.ts` - Carmen streaming with image context
-- `src/services/video-generation-controller.ts` - Video generation with SSE + polling fallback
+- `src/services/chat-service.ts` — Abil streaming chat
+- `src/services/scenario-service.ts` — Bisli generation (uses `withRetry`)
+- `src/services/beats-service.ts` — Dani beats generation (uses `withRetry`)
+- `src/services/image-service.ts` — Image generation for beats (3 styles for Beat 1, auto-generate others)
+- `src/services/fal-image-service.ts` — fal.ai Flux image generation (shared seeds for visual consistency)
+- `src/services/production-service.ts` — Carmen streaming with image context
+- `src/services/video-generation-controller.ts` — Video generation with SSE + polling fallback
+- `src/services/multishot-video-controller.ts` — Multi-shot orchestration with partial failure recovery
+- `src/services/image-providers/index.ts` — Provider factory: auto-selects fal.ai or Higgsfield based on env config
 
-### Audio Services (`src/lib/audio/`)
+### Parsers & Extractors
 
-- `tts-service.ts` - OpenAI TTS integration (voices: alloy, echo, fable, onyx, nova, shimmer)
-- `music-service.ts` - Curated background music library (styles: upbeat, dramatic, calm, corporate, energetic, emotional)
+- `src/lib/brief-parser.ts` — Server-only: parses Creative Brief using OpenAI structured outputs (GPT-3.5-turbo JSON mode), regex fallback
+- `src/lib/brief-parser.client.ts` — Client-safe: parses Creative Brief using regex only (no OpenAI dependency)
+- `src/lib/discovery-extractor.ts` — Extracts 7 discovery fields from chat messages via pattern matching (marketingGoal, brandName, product, industry, targetAudience, platform, tone). Supports incremental extraction from new messages.
+- `src/lib/carmen-parser.ts` — Client-safe: parses Carmen's "PRODUCTION PROMPT:" and "NEGATIVE PROMPT:" output sections
+
+### Stage Machine
+
+`src/lib/stage-machine.ts` — Formal state machine for conversation stage transitions:
+- Events: `BRIEF_DETECTED`, `BRIEF_APPROVED`, `SCENARIOS_READY`, etc.
+- Functions: `canTransition(stage, event)`, `transition(stage, event)`, `getValidTransitions(stage)`
+- Supports forward progression and backward flows (revisions, resets)
+
+### Shared Infrastructure Utilities
+
+**AI Response Handling:**
+- `src/lib/services/retry.ts` — `withRetry<T>()`: Call OpenAI → extract JSON → validate → retry with feedback on failure (max 2 retries). Used by Bisli and Dani services.
+- `src/lib/utils/json-extract.ts` — `extractJsonFromResponse()`: Extracts JSON from markdown code blocks, balanced brace matching, surrounding text removal.
+
+**Concurrency & Performance:**
+- `src/lib/utils/concurrency.ts` — `mapWithConcurrency()` (throws on first error) and `mapWithConcurrencySettled()` (partial failure tolerant). Semaphore-based, used for multi-shot parallel generation (limit 2).
+
+**Configuration:**
+- `src/lib/config/timeout-config.ts` — `getTimeouts(operation, model)`: Dynamic timeouts with per-operation base times and model multipliers (e.g. o1-preview: 3x, gpt-4o-mini: 1x).
+- `src/lib/config/rate-limits.ts` — `getRateLimit(route)`: Centralized rate limit registry for all API routes.
+- `src/lib/config/ai-models.ts` — `getAgentModel(agent)`: Model configuration per agent. Switchable via `npm run model:*` commands.
+
+**Prompt System:**
+- `src/lib/prompts/loader.ts` — `loadPrompt(name)`: Loads from `prompts/{name}.md` with `{{include:name}}` resolution. Caches in production, skips cache in dev for live editing.
+
+**Validation:**
+- `src/lib/utils/validation.ts` — `validateJobId(jobId)`: UUID v4 format validation for video job IDs. `isValidUUID(str)`: simple boolean check.
 
 ### Video Generation (Kling AI)
 
 Two modes via `src/lib/video/kling-service.ts`:
-- **Text-to-video** - `/v1/videos/text2video` endpoint
-- **Image+text (Omni)** - `/v1/videos/omni-video` endpoint (up to 4 images)
+- **Text-to-video** — `/v1/videos/text2video` endpoint
+- **Image+text (Omni)** — `/v1/videos/omni-video` endpoint (up to 4 images)
 
 Image roles: `reference`, `first_frame`, `end_frame`
 Image syntax in prompts: `@image_1`, `@image_2`, etc. (Carmen outputs, Kling consumes)
 
-**SSE Streaming:** Real-time progress via Server-Sent Events with automatic fallback to polling
+### Video Composition
+
+`src/lib/video/video-composer.ts` — `VideoComposer` class composes video with audio tracks:
+- `compose(input)` — Generates TTS narration via `/api/audio/tts` + music track URL
+- `generateAudioTracks(input)` — Returns raw audio buffers for client-side mixing
+- Client-side audio playback synchronized with video using HTML5 audio elements
+
+### Job Storage
+
+`src/lib/storage/job-storage.ts` — File-based persistent video job storage:
+- Stores jobs in `.data/video-jobs.json` to survive server restarts
+- In-memory Promise queue prevents concurrent file I/O race conditions
+- Automatic 24-hour TTL cleanup on read operations
+- Singleton `jobStorage` with: `get(id)`, `set(job)`, `update(id, updates)`, `delete(id)`, `list()`, `create(jobData)`
 
 ### Video Pipeline
 
@@ -171,161 +224,118 @@ CreativeBrief → Bisli → Dani (3-4 beats) → Image Gen → Carmen (3 prompts
                               fal.ai (Flux) / Higgsfield / Kling AI
 ```
 
-### Image Providers (`src/services/image-providers/`)
-
-Three providers for image generation with provider abstraction:
-
-| Provider | Models | Reference Images | Use Case |
-|----------|--------|------------------|----------|
-| **Kling AI** | default | ✅ Yes | Step 5 storyboard (with product/logo) |
-| **fal.ai** | flux-dev, flux-pro, flux-schnell | ❌ No | Fast, high-quality multi-shot |
-| **Higgsfield** | kling-3.0, nano, banana-pro | ❌ No | Alternative models |
-
-**Key files:**
-- `src/services/image-providers/types.ts` - Common interface
-- `src/services/image-providers/fal-provider.ts` - fal.ai Flux implementation
-- `src/services/image-providers/higgsfield-provider.ts` - Higgsfield with JWT auth
-- `src/services/image-service.ts` - Unified service routing to providers
-
-### Multi-Shot Video Controller
-
-`src/services/multishot-video-controller.ts` orchestrates multi-shot generation:
-1. Generate images for each beat (fal.ai/Higgsfield)
-2. Generate Carmen prompts for each shot
-3. Generate Kling videos in parallel
-4. Stitch with FFmpeg WebAssembly (`src/lib/ffmpeg/ffmpeg-stitch-service.ts`)
-
-**Transition types:** fade, cut, dissolve, wipeleft, wiperight, slideup, slidedown
+Multi-shot controller supports partial failure: continues if 2+ videos succeed, `retryFailed()` re-runs only failed shots.
 
 ### FFmpeg WebAssembly (`src/lib/ffmpeg/`)
 
 Client-side video stitching using `@ffmpeg/ffmpeg`:
-- `ffmpeg-stitch-service.ts` - Video stitching with transitions
-- `stitchVideosWithAudio()` - Combines video + TTS + music
+- `stitchVideosWithAudio()` — Combines video + TTS + music
+- `checkFFmpegCapability()` — Returns `'supported'` | `'degraded'` | `'unsupported'` (checks SharedArrayBuffer, WebAssembly, iOS, crossOriginIsolated, deviceMemory)
+- `cleanupFFmpeg()` — Resets singleton, called on hook unmount
 - Runs entirely in browser, no server-side processing
 
-**Video Composer** (`src/lib/video/video-composer.ts`):
-- Generates TTS narration as data URLs for client-side sync
-- Provides music track URLs with volume settings
+**Transition types:** fade, cut, dissolve, wipeleft, wiperight, slideup, slidedown
 
 ### API Routes
 
-Thin handlers delegating to services:
-- `/api/chat` - Abil streaming
-- `/api/scenarios` - Bisli generation
-- `/api/beats` - Dani beats generation
-- `/api/beats/images` - Image generation (Kling/fal/Higgsfield)
-- `/api/beats/providers` - List configured image providers
-- `/api/production` - Carmen streaming
-- `/api/video/generate` - Start video job
-- `/api/video/status/[jobId]` - Poll job status
-- `/api/video/stream/[jobId]` - SSE real-time status updates
-- `/api/audio/tts` - OpenAI TTS generation (POST: text → audio/mpeg)
-- `/api/audio/music` - Music track listing by style
-- `/api/multishot/images` - Multi-shot image generation
-- `/api/multishot/generate` - Start multi-shot job
-- `/api/multishot/providers` - List multi-shot providers
+All routes use `withRateLimit()` middleware with centralized config from `getRateLimit()`. Request bodies validated with Zod via `validateRequest()`. Errors use standardized `apiError()` format from `src/lib/api/error-response.ts`.
+
+- `/api/chat` — Abil streaming
+- `/api/scenarios` — Bisli generation
+- `/api/beats` — Dani beats generation
+- `/api/beats/images` — Image generation (Kling/fal/Higgsfield)
+- `/api/beats/providers` — List available image providers
+- `/api/production` — Carmen streaming
+- `/api/video/generate` — Start video job (strict rate limit: 10/hour)
+- `/api/video/status/[jobId]` — Poll job status
+- `/api/video/stream/[jobId]` — SSE real-time status updates
+- `/api/audio/tts` — OpenAI TTS generation
+- `/api/audio/music` — Music track listing by style
+- `/api/multishot/images` — Multi-shot image generation
+- `/api/multishot/generate` — Multi-shot video generation
+- `/api/multishot/status/[jobId]` — Multi-shot job status polling
+- `/api/multishot/stitch` — FFmpeg video stitching trigger
+- `/api/multishot/providers` — List available multi-shot image providers
+- `/api/multishot/prompts` — Multi-shot Carmen prompt generation
+
+### Image Providers (`src/services/image-providers/`)
+
+Factory pattern in `src/services/image-providers/index.ts`: `getDefaultProvider()` auto-selects based on env (prefers Higgsfield, falls back to fal.ai).
+
+| Provider | Models | Reference Images | Use Case |
+|----------|--------|------------------|----------|
+| **Kling AI** | default | Yes | Step 5 storyboard (with product/logo) |
+| **fal.ai** | flux-dev, flux-pro, flux-schnell | No | Fast, high-quality multi-shot |
+| **Higgsfield** | kling-3.0, nano, banana-pro | No | Alternative models |
 
 ### Key Type Schemas
 
-All types defined as Zod schemas in `src/lib/schemas/index.ts`:
-- `CreativeBriefSchema` - 9 required fields
-- `ScenarioSchema` - Single-scene format (sceneDescription, spokenLine, onScreenText)
-- `BeatSchema` - beatNumber, timestamp, visualDescription, imagePrompt, cameraAngle, mood, keyElements
-- `BeatsResponseSchema` - scenarioId, beats array, styleNotes
-- `ProductionPromptResultSchema` - prompt (max 1700 chars), negativePrompt (max 1000 chars)
-- `AudioConfigSchema` - TTS voice/speed, music track/volume settings
-- `ImageUploadSchema` - base64, mimeType, fileName, fileSize, role
-- `VideoStatusSchema` - idle, queued, processing, uploading, completed, failed
-- `MultiShotConfigSchema` - shotCount, shotDuration, transitionType, seed, imageProvider, imageModel
-- `ImageProviderTypeSchema` - fal, higgsfield
-- `TransitionTypeSchema` - fade, cut, dissolve, wipeleft, wiperight, slideup, slidedown
-
-## Testing
-
-Tests use Vitest with @testing-library/react. Test files are in `__tests__` directories.
-
-**Test Setup** (`src/test/setup.ts`) configures:
-- jsdom environment
-- @testing-library/jest-dom matchers
-- Mock EventSource for SSE testing
-- Mock fetch, crypto.randomUUID, window.confirm
-
-### Running Specific Tests
-```bash
-# Run tests matching a pattern
-npx vitest run --reporter=verbose -t "should extract brief"
-
-# Run tests in a specific directory
-npx vitest run src/services/__tests__/
-```
+All types defined as Zod schemas in `src/lib/schemas/index.ts`, re-exported via `src/lib/types/index.ts`:
+- `CreativeBriefSchema` — 9 required fields
+- `ScenarioSchema` — Single-scene format (sceneDescription, spokenLine, onScreenText)
+- `BeatSchema` / `BeatsResponseSchema` — Visual beat storyboard structure
+- `ProductionPromptResultSchema` — prompt (max 1700 chars), negativePrompt (max 1000 chars)
+- `ImageUploadSchema`, `AudioConfigSchema`, `VideoStatusSchema`, `MultiShotConfigSchema`
 
 ## Security
 
-- **Server-side image validation** (`src/lib/image-validation/`) - Validates MIME type, dimensions (min 300x300), file size via sharp
-- **Session management** (`src/lib/session/`) - Cookie-based sessions for job ownership (IDOR protection)
-- **Rate limiting** - Status endpoint limited to 100 requests/minute
-- **Error boundaries** - 4 components for graceful error handling (Root, Discovery, Video, Generic)
+- **CSP headers** in `next.config.ts` — Restricts script/connect/frame sources, X-Frame-Options DENY
+- **Prompt injection protection** (`src/lib/security/prompt-sanitizer.ts`) — `sanitizeForPrompt()` strips injection phrases + wraps in `<<<USER_INPUT>>>` delimiters. All agent prompts include `## Input Safety` section via `{{include:input-safety}}`.
+- **Server-side image validation** (`src/lib/image-validation/`) — MIME type, dimensions (min 300x300), file size via sharp
+- **Session management** (`src/lib/session/`) — `ISessionStore` interface with `MemorySessionStore` implementation. Cookie-based sessions for job ownership (IDOR protection). Factory `createSessionStore()` ready for Redis backend.
+- **Rate limiting** (`src/lib/middleware/rate-limit.ts`) — `IRateLimiter` interface with `MemoryRateLimiter` implementation. Factory `createRateLimiter()` ready for Redis backend. All routes use centralized config.
+- **API authentication** (`src/lib/middleware/auth.ts`) — `withAuth()` middleware checks `x-api-key` header against `API_AUTH_KEY` env var. Disabled when env var not set. `getUserId(req)` and `isAuthenticated(req)` helpers.
+- **API error responses** (`src/lib/api/error-response.ts`) — Standardized `{ error: { code, message, retryable, details } }` format across all routes
+- **Request validation** (`src/lib/api/validate-request.ts`) — Zod schema validation with structured error details
+- **Job ID validation** (`src/lib/utils/validation.ts`) — UUID v4 format validation for all job ID parameters
+- **Error boundaries** — 4 React components for graceful error handling (Root, Discovery, Video, Generic)
+
+## Testing
+
+Tests use Vitest with @testing-library/react. Test files are in `__tests__` directories colocated with source.
+
+**Test Setup** (`src/test/setup.ts`) configures jsdom, @testing-library/jest-dom matchers, mock EventSource/fetch/crypto.
+
+**Test Factories** (`src/test/factories.ts`) — Shared factory functions for creating test data:
+- `createMessage()`, `createDiscoveryData()`, `createCreativeBrief()`, `createScenario()`, `createScenarios(count)`
+- `createImageUpload()`, `createImageUploads(roles)`, `createImageContext()`
+- `createProductionPromptResult()`, `createConversation(count)`
+- `createBeat()`, `createBeats(count)`, `createBeatsResponse()`
+
+**Test Mocks** (`src/test/mocks/openai.ts`) — Mock OpenAI module:
+- `createMockCompletion(content)`, `createMockStreamingResponse(chunks)`, `createMockOpenAI()`
+- `createValidScenariosJson()`, `createInvalidScenariosJson()` — for scenario validation testing
+- Video mocks: `createMockVideoJob`, `createMockVideoStatusResponse`, `createMockVideoSSEStream`
+
+**Known pre-existing type errors** (do not block tests): `cameraControl` in video route, `messageFlow` in orchestrator test, `Uint8Array` in ffmpeg service, `MultiSceneScenario` in production service.
 
 ## Content Requirements
 
-### Single-Scene Video (10 seconds)
-- Video duration: **10 seconds** (fixed)
-- **ONE continuous scene** (no cuts, no transitions)
-- Spoken lines: **25-30 words** (Bisli validates)
-- Production prompts: **max 1700 characters**
-- Negative prompts: **max 1000 characters**
+- Video duration: **10 seconds** (fixed), **ONE continuous scene**
+- Spoken lines: **25-30 words** (Bisli validates with retry)
+- Production prompts: **max 1700 characters**, negative prompts: **max 1000 characters**
 - Default aspect ratio: **9:16** (vertical)
 - Image limits: max 4 images, max 10MB each, min 300x300px
-- TTS voices: alloy, echo, fable, onyx, nova, shimmer (speed: 0.25x-4.0x)
-- Music styles: upbeat, dramatic, calm, corporate, energetic, emotional
-
-## Beat Image Style System
-
-Beat 1 generates 3 images with different visual styles defined in `src/services/image-service.ts`:
-- **Cinematic** - Film-like quality with dramatic lighting and depth
-- **Lifestyle** - Natural and authentic with warm, candid feel
-- **Commercial** - Clean, polished, and professional
-
-User selects preferred style from Beat 1. Remaining beats (2, 3, 4) auto-generate with the selected style for visual consistency. Only Beat 1 is selectable; other beats show single auto-generated image.
 
 ## Image Type Auto-Detection
 
-Image types are auto-detected from marketing goal (Step 1):
+Auto-detected from marketing goal (Step 1), locked at Step 3→4 via `lockedImageType`:
 - "Brand Awareness" → `logo` → `end_frame` (video end)
-- "Promote a Product" / "Promote a Service" → `product` → `first_frame` (video start)
+- "Promote a Product/Service" → `product` → `first_frame` (video start)
+
+## Demo Pages
+
+Theme demos at `/demos` (index page linking to variants):
+- `/demo-a` — Dark Cinema Premium: gold accents, glass-morphism, cinematic feel
+- `/demo-b` — Theme variant B
+- `/demo-c` — Theme variant C
+
+These are client-side only UI demos, not connected to backend logic.
 
 ## UI Theme: Studio Neon
 
-The app uses a dark "Studio Neon" theme with glass-morphism styling:
-
-### Color Palette
-- **Backgrounds**: `#0f0f1a` (primary), `#1a1a2e` (secondary), `#12121f` (sidebar)
+Dark theme with glass-morphism. Centralized variants in `src/lib/ui/class-variants.ts`.
+- **Backgrounds**: `#0f0f1a`, `#1a1a2e`, `#12121f` (sidebar)
 - **Accent**: Pink gradient (`from-pink-500 to-fuchsia-500`)
-- **Text**: `text-white` (primary), `text-gray-400` (secondary), `text-gray-500` (muted)
-- **Borders**: `border-white/10` (subtle), `border-white/20` (emphasized)
-
-### Glass-Morphism Pattern
-Cards and containers use: `bg-white/5 backdrop-blur-sm border border-white/10 rounded-lg`
-
-### Centralized Variants
-UI styling is centralized in `src/lib/ui/class-variants.ts`:
-- `buttonVariants` - primary (pink gradient), secondary, danger, success, ghost
-- `badgeVariants` - primary, success, warning, danger, info, neutral
-- `cardVariants` - default, elevated, outlined, interactive
-- `alertVariants` - success, warning, error, info
-- `inputVariants` - default, error
-- `focusRing` - Consistent pink focus ring with dark offset
-
-### CSS Variables
-Theme variables defined in `src/app/globals.css`:
-```css
-:root {
-  --neon-bg-primary: #0f0f1a;
-  --neon-bg-secondary: #1a1a2e;
-  --neon-accent-pink: #ec4899;
-  --neon-accent-fuchsia: #d946ef;
-  --neon-glass-bg: rgba(255, 255, 255, 0.05);
-  --neon-glass-border: rgba(255, 255, 255, 0.1);
-}
-```
+- **Glass pattern**: `bg-white/5 backdrop-blur-sm border border-white/10 rounded-lg`
+- **CSS variables** in `src/app/globals.css` (e.g. `--neon-bg-primary`, `--neon-accent-pink`)
