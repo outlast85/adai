@@ -10,32 +10,6 @@ import type { VideoGenerationOptions, GeneratedVideo, VideoStatus } from '@/lib/
  *
  * This hook wraps the VideoGenerationController singleton and provides
  * React-friendly state management with automatic cleanup on unmount.
- *
- * @example
- * ```tsx
- * function VideoPage() {
- *   const {
- *     status,
- *     progress,
- *     result,
- *     error,
- *     isGenerating,
- *     generateVideo,
- *     cancelGeneration,
- *   } = useVideoGeneration();
- *
- *   return (
- *     <div>
- *       {isGenerating && <p>Generating... {progress}%</p>}
- *       {result && <video src={result.playbackUrl} />}
- *       {error && <p>Error: {error}</p>}
- *       <button onClick={() => generateVideo('A cinematic shot...')}>
- *         Generate
- *       </button>
- *     </div>
- *   );
- * }
- * ```
  */
 export function useVideoGeneration() {
   const {
@@ -67,6 +41,20 @@ export function useVideoGeneration() {
     return controllerRef.current;
   }, []);
 
+  const isGenerating = ['queued', 'processing', 'uploading'].includes(videoStatus);
+
+  // Beforeunload warning when generating
+  useEffect(() => {
+    if (!isGenerating) return;
+
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [isGenerating]);
+
   // Subscribe to controller events - only runs once on mount
   useEffect(() => {
     const controller = getController();
@@ -96,6 +84,11 @@ export function useVideoGeneration() {
       controller.off('status', handleStatus);
       controller.off('completed', handleCompleted);
       controller.off('error', handleError);
+
+      // Cancel in-flight generation on unmount
+      if (controller.isGenerating) {
+        controller.cancel();
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -138,7 +131,7 @@ export function useVideoGeneration() {
     progress: videoProgress,
     result: videoResult,
     error: videoError,
-    isGenerating: ['queued', 'processing', 'uploading'].includes(videoStatus),
+    isGenerating,
     generateVideo,
     cancelGeneration,
     resetVideoState,

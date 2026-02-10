@@ -7,7 +7,12 @@ import {
   MultiShotVideoController,
   type MultiShotGenerateInput,
 } from '@/services/multishot-video-controller';
-import { stitchVideos, isFFmpegSupported, preloadFFmpeg } from '@/lib/ffmpeg/ffmpeg-stitch-service';
+import {
+  checkFFmpegCapability,
+  cleanupFFmpeg,
+  preloadFFmpeg,
+  type FFmpegCapabilityResult,
+} from '@/lib/ffmpeg/ffmpeg-stitch-service';
 import type {
   MultiShotStage,
   ShotStatus,
@@ -30,6 +35,10 @@ interface MultiShotState {
   isGenerating: boolean;
   /** Shared seed used for visual consistency */
   seed: number | null;
+  /** Whether some shots failed but generation continued */
+  hasPartialFailure: boolean;
+  /** FFmpeg capability result */
+  ffmpegCapability: FFmpegCapabilityResult | null;
 }
 
 /**
@@ -45,6 +54,7 @@ interface MultiShotActions {
   ) => Promise<void>;
   cancel: () => void;
   reset: () => void;
+  retryFailed: () => Promise<void>;
 }
 
 const initialState: MultiShotState = {
@@ -56,45 +66,12 @@ const initialState: MultiShotState = {
   finalVideoUrl: null,
   isGenerating: false,
   seed: null,
+  hasPartialFailure: false,
+  ffmpegCapability: null,
 };
 
 /**
  * Hook for managing multi-shot video generation
- *
- * @example
- * ```tsx
- * function VideoPage() {
- *   const {
- *     stage,
- *     shots,
- *     progress,
- *     message,
- *     error,
- *     finalVideoUrl,
- *     isGenerating,
- *     generate,
- *     cancel,
- *   } = useMultiShotGeneration();
- *
- *   return (
- *     <div>
- *       {isGenerating && (
- *         <MultiShotProgress
- *           stage={stage}
- *           shots={shots}
- *           progress={progress}
- *           message={message}
- *         />
- *       )}
- *       {finalVideoUrl && <video src={finalVideoUrl} />}
- *       {error && <p>Error: {error}</p>}
- *       <button onClick={() => generate(beats, brief, 'cinematic')}>
- *         Generate Multi-Shot Video
- *       </button>
- *     </div>
- *   );
- * }
- * ```
  */
 export function useMultiShotGeneration(): MultiShotState & MultiShotActions {
   const [state, setState] = useState<MultiShotState>(initialState);
@@ -106,17 +83,32 @@ export function useMultiShotGeneration(): MultiShotState & MultiShotActions {
   const controllerRef = useRef<MultiShotVideoController | null>(null);
 
   // Check FFmpeg support on mount
-  const [ffmpegSupported, setFfmpegSupported] = useState(true);
-
   useEffect(() => {
-    const supported = isFFmpegSupported();
-    setFfmpegSupported(supported);
+    const capabilityResult = checkFFmpegCapability();
+    setState((prev) => ({ ...prev, ffmpegCapability: capabilityResult }));
 
-    if (supported) {
+    if (capabilityResult.capability !== 'unsupported') {
       // Preload FFmpeg for faster stitching later
       preloadFFmpeg().catch(console.error);
     }
+
+    // Cleanup FFmpeg on unmount
+    return () => {
+      cleanupFFmpeg();
+    };
   }, []);
+
+  // Beforeunload warning when generating
+  useEffect(() => {
+    if (!state.isGenerating) return;
+
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [state.isGenerating]);
 
   // Get or create controller
   const getController = useCallback(() => {
@@ -136,6 +128,7 @@ export function useMultiShotGeneration(): MultiShotState & MultiShotActions {
         stage,
         progress,
         isGenerating: !['idle', 'completed', 'failed'].includes(stage),
+        hasPartialFailure: controller.hasPartialFailure,
       }));
     };
 
@@ -164,6 +157,7 @@ export function useMultiShotGeneration(): MultiShotState & MultiShotActions {
         finalVideoUrl: videoUrl,
         isGenerating: false,
         message: 'Video complete!',
+        hasPartialFailure: controller.hasPartialFailure,
       }));
       setMultiShotVideoUrl(videoUrl);
     };
@@ -174,6 +168,7 @@ export function useMultiShotGeneration(): MultiShotState & MultiShotActions {
         stage: 'failed',
         error: message,
         isGenerating: false,
+        hasPartialFailure: controller.hasPartialFailure,
       }));
       setMultiShotError(message);
     };
@@ -213,7 +208,8 @@ export function useMultiShotGeneration(): MultiShotState & MultiShotActions {
       config?: Partial<MultiShotConfig>,
       selectedScenario?: Scenario
     ) => {
-      if (!ffmpegSupported) {
+      const cap = checkFFmpegCapability();
+      if (cap.capability === 'unsupported') {
         setState((prev) => ({
           ...prev,
           error: 'FFmpeg WebAssembly is not supported in this browser. Please use Chrome or Firefox.',
@@ -241,6 +237,8 @@ export function useMultiShotGeneration(): MultiShotState & MultiShotActions {
         finalVideoUrl: null,
         isGenerating: true,
         seed: config?.seed ?? null,
+        hasPartialFailure: false,
+        ffmpegCapability: cap,
       });
 
       const controller = getController();
@@ -266,8 +264,22 @@ export function useMultiShotGeneration(): MultiShotState & MultiShotActions {
         audioConfig: config?.audioConfig,
       });
     },
-    [getController, ffmpegSupported]
+    [getController]
   );
+
+  /**
+   * Retry failed shots
+   */
+  const retryFailed = useCallback(async () => {
+    const controller = getController();
+    setState((prev) => ({
+      ...prev,
+      error: null,
+      isGenerating: true,
+      stage: 'generating_images',
+    }));
+    await controller.retryFailed();
+  }, [getController]);
 
   /**
    * Revoke blob URLs to prevent memory leaks
@@ -311,6 +323,7 @@ export function useMultiShotGeneration(): MultiShotState & MultiShotActions {
     generate,
     cancel,
     reset,
+    retryFailed,
   };
 }
 

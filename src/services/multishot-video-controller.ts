@@ -11,6 +11,7 @@
  */
 
 import { EventEmitter } from 'events';
+import { mapWithConcurrency, mapWithConcurrencySettled } from '@/lib/utils/concurrency';
 import type {
   MultiShotStage,
   MultiShotConfig,
@@ -80,6 +81,10 @@ interface MultiShotState {
   spokenLine: string | null;
   // Visual consistency
   seed: number | null;              // Shared seed for image generation
+  // Partial failure tracking
+  hasPartialFailure: boolean;
+  // Store original input for retries
+  _input: MultiShotGenerateInput | null;
 }
 
 const DEFAULT_CONFIG: MultiShotConfig = {
@@ -88,7 +93,6 @@ const DEFAULT_CONFIG: MultiShotConfig = {
   shotDuration: 3,
   transitionType: 'fade',
   transitionDuration: 0.5,
-  crossfadeDuration: 0.5,
   aspectRatio: '9:16',
 };
 
@@ -141,6 +145,8 @@ export class MultiShotVideoController extends EventEmitter {
       error: null,
       spokenLine: null,
       seed: null,
+      hasPartialFailure: false,
+      _input: null,
     };
   }
 
@@ -173,6 +179,13 @@ export class MultiShotVideoController extends EventEmitter {
   }
 
   /**
+   * Check if there was a partial failure
+   */
+  get hasPartialFailure(): boolean {
+    return this.state.hasPartialFailure;
+  }
+
+  /**
    * Start multi-shot video generation
    */
   async generate(input: MultiShotGenerateInput): Promise<void> {
@@ -183,6 +196,7 @@ export class MultiShotVideoController extends EventEmitter {
     this.state.config = { ...DEFAULT_CONFIG, ...config };
     this.state.audioConfig = audioConfig || null;
     this.state.spokenLine = selectedScenario?.spokenLine || null;
+    this.state._input = input;
     this.abortController = new AbortController();
 
     // Generate a shared seed for visual consistency if not provided
@@ -244,6 +258,7 @@ export class MultiShotVideoController extends EventEmitter {
 
   /**
    * Stage 1: Generate Flux images for each beat (0-25%)
+   * Uses concurrency-limited parallel requests with partial failure tolerance.
    */
   private async generateImages(
     beats: Beat[],
@@ -255,15 +270,12 @@ export class MultiShotVideoController extends EventEmitter {
 
     const progressPerImage = 23 / beats.length;
 
-    for (let i = 0; i < beats.length; i++) {
-      const beat = beats[i];
-      const shotNumber = i + 1;
+    const results = await mapWithConcurrencySettled(
+      beats,
+      async (beat, i) => {
+        const shotNumber = i + 1;
+        this.updateShot(shotNumber, { imageStatus: 'generating' });
 
-      // Update shot status
-      this.updateShot(shotNumber, { imageStatus: 'generating' });
-
-      try {
-        // Call API to generate image
         const response = await fetch('/api/multishot/images', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -273,7 +285,6 @@ export class MultiShotVideoController extends EventEmitter {
             seed,
             shotNumber,
             aspectRatio: this.state.config.aspectRatio,
-            // Pass provider/model from config
             provider: this.state.config.imageProvider,
             model: this.state.config.imageModel,
           }),
@@ -293,13 +304,30 @@ export class MultiShotVideoController extends EventEmitter {
 
         const progress = 2 + progressPerImage * (i + 1);
         this.emitProgress(progress, `Generated image ${i + 1}/${beats.length}`);
-      } catch (error) {
-        this.updateShot(shotNumber, {
-          imageStatus: 'failed',
-          imageError: error instanceof Error ? error.message : 'Unknown error',
-        });
-        throw error;
+
+        return data;
+      },
+      2
+    );
+
+    // Check for failures
+    const failures = results.filter((r) => r.status === 'rejected');
+    if (failures.length > 0) {
+      // Mark failed shots
+      results.forEach((r, i) => {
+        if (r.status === 'rejected') {
+          const reason = r.reason instanceof Error ? r.reason.message : 'Unknown error';
+          this.updateShot(i + 1, { imageStatus: 'failed', imageError: reason });
+        }
+      });
+
+      // If all failed, throw
+      if (failures.length === beats.length) {
+        throw new Error('All image generations failed');
       }
+
+      // Partial failure — continue with what we have
+      this.state.hasPartialFailure = true;
     }
   }
 
@@ -347,20 +375,40 @@ export class MultiShotVideoController extends EventEmitter {
   }
 
   /**
-   * Stage 3: Generate Kling videos in parallel (30-70%)
+   * Stage 3: Generate Kling videos with concurrency limit (30-70%)
+   * Uses settled variant — continues to stitching if 2+ videos succeed.
    */
   private async generateVideos(): Promise<void> {
     this.updateStage('generating_videos', 30);
     this.emitProgress(30, 'Generating video clips...');
 
-    const videoPromises = this.state.shots.map((shot) =>
-      this.generateSingleVideo(shot)
+    // Only generate videos for shots that have images and prompts
+    const eligibleShots = this.state.shots.filter(
+      (s) => s.imageStatus === 'completed' && s.prompt
     );
 
-    // Wait for all videos to complete
-    await Promise.all(videoPromises);
+    const results = await mapWithConcurrencySettled(
+      eligibleShots,
+      async (shot) => this.generateSingleVideo(shot),
+      2
+    );
 
-    this.emitProgress(70, 'All video clips generated');
+    // Count successes
+    const succeeded = results.filter((r) => r.status === 'fulfilled').length;
+    const failed = results.filter((r) => r.status === 'rejected').length;
+
+    if (failed > 0) {
+      this.state.hasPartialFailure = true;
+    }
+
+    // Need at least 2 videos for stitching
+    if (succeeded < 2) {
+      throw new Error(
+        `Only ${succeeded} video(s) succeeded — need at least 2 for stitching`
+      );
+    }
+
+    this.emitProgress(70, `${succeeded} of ${eligibleShots.length} video clips generated`);
   }
 
   /**
@@ -537,6 +585,115 @@ export class MultiShotVideoController extends EventEmitter {
       this.emitProgress(100, 'Video complete!');
     } catch (error) {
       throw new Error(`Stitching failed: ${error}`);
+    }
+  }
+
+  /**
+   * Retry only the failed shots (image or video stage), then re-stitch.
+   */
+  async retryFailed(): Promise<void> {
+    if (!this.state._input) {
+      throw new Error('No generation input to retry from');
+    }
+
+    const input = this.state._input;
+    this.abortController = new AbortController();
+
+    try {
+      // Retry failed images
+      const failedImageShots = this.state.shots.filter(
+        (s) => s.imageStatus === 'failed'
+      );
+
+      if (failedImageShots.length > 0) {
+        this.updateStage('generating_images', 5);
+        this.emitProgress(5, `Retrying ${failedImageShots.length} failed image(s)...`);
+
+        const beats = input.beats.slice(0, this.state.shots.length);
+
+        await mapWithConcurrencySettled(
+          failedImageShots,
+          async (shot) => {
+            const beatIndex = shot.shotNumber - 1;
+            const beat = beats[beatIndex];
+            if (!beat) return;
+
+            this.updateShot(shot.shotNumber, { imageStatus: 'generating', imageError: undefined });
+
+            const response = await fetch('/api/multishot/images', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                prompt: beat.imagePrompt,
+                style: input.selectedStyle,
+                seed: this.state.seed,
+                shotNumber: shot.shotNumber,
+                aspectRatio: this.state.config.aspectRatio,
+                provider: this.state.config.imageProvider,
+                model: this.state.config.imageModel,
+              }),
+              signal: this.abortController?.signal,
+            });
+
+            if (!response.ok) {
+              throw new Error(`Image retry failed for shot ${shot.shotNumber}`);
+            }
+
+            const data = await response.json();
+            this.updateShot(shot.shotNumber, {
+              imageStatus: 'completed',
+              imageUrl: data.imageUrl,
+            });
+          },
+          2
+        );
+      }
+
+      // Retry failed videos
+      const failedVideoShots = this.state.shots.filter(
+        (s) => s.videoStatus === 'failed' && s.imageStatus === 'completed' && s.prompt
+      );
+
+      if (failedVideoShots.length > 0) {
+        this.updateStage('generating_videos', 30);
+        this.emitProgress(30, `Retrying ${failedVideoShots.length} failed video(s)...`);
+
+        await mapWithConcurrencySettled(
+          failedVideoShots,
+          async (shot) => this.generateSingleVideo(shot),
+          2
+        );
+      }
+
+      // Check if we now have enough to stitch
+      const completedVideos = this.state.shots.filter(
+        (s) => s.videoStatus === 'completed' && s.videoUrl
+      );
+
+      if (completedVideos.length >= 2) {
+        await this.stitchVideos();
+
+        // Update partial failure state
+        const stillFailed = this.state.shots.some(
+          (s) => s.imageStatus === 'failed' || s.videoStatus === 'failed'
+        );
+        this.state.hasPartialFailure = stillFailed;
+
+        this.updateStage('completed', 100);
+        this.emit('completed', {
+          videoUrl: this.state.finalVideoUrl!,
+          duration: this.calculateFinalDuration(),
+        });
+      } else {
+        throw new Error(
+          `Only ${completedVideos.length} video(s) ready — need at least 2`
+        );
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Retry failed';
+      this.state.error = message;
+      this.updateStage('failed', this.state.progress);
+      this.emit('error', { message, stage: this.state.stage });
     }
   }
 

@@ -361,10 +361,100 @@ export async function concatenateVideos(
 }
 
 /**
+ * FFmpeg capability level
+ */
+export type FFmpegCapability = 'supported' | 'unsupported' | 'degraded';
+
+/**
+ * Detailed FFmpeg capability check result
+ */
+export interface FFmpegCapabilityResult {
+  capability: FFmpegCapability;
+  reason?: string;
+  details: {
+    hasSharedArrayBuffer: boolean;
+    hasWebAssembly: boolean;
+    isIOS: boolean;
+    isCrossOriginIsolated: boolean;
+    estimatedMemoryMB?: number;
+  };
+}
+
+/**
+ * Check FFmpeg capability in the current environment.
+ *
+ * Returns 'supported', 'degraded' (may work but unreliable), or 'unsupported'.
+ */
+export function checkFFmpegCapability(): FFmpegCapabilityResult {
+  const hasSharedArrayBuffer = typeof SharedArrayBuffer !== 'undefined';
+  const hasWebAssembly = typeof WebAssembly !== 'undefined';
+
+  // Detect iOS Safari via UA
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const isIOS = /iPad|iPhone|iPod/.test(ua) || (ua.includes('Mac') && 'ontouchend' in document);
+
+  const isCrossOriginIsolated =
+    typeof crossOriginIsolated !== 'undefined' ? crossOriginIsolated : false;
+
+  // navigator.deviceMemory is Chrome-only (GB)
+  const deviceMemoryGB =
+    typeof navigator !== 'undefined' && 'deviceMemory' in navigator
+      ? (navigator as { deviceMemory?: number }).deviceMemory
+      : undefined;
+  const estimatedMemoryMB = deviceMemoryGB ? deviceMemoryGB * 1024 : undefined;
+
+  const details = {
+    hasSharedArrayBuffer,
+    hasWebAssembly,
+    isIOS,
+    isCrossOriginIsolated,
+    estimatedMemoryMB,
+  };
+
+  // Hard requirements
+  if (!hasWebAssembly) {
+    return { capability: 'unsupported', reason: 'WebAssembly is not available', details };
+  }
+  if (!hasSharedArrayBuffer) {
+    return {
+      capability: 'unsupported',
+      reason: 'SharedArrayBuffer is not available (requires cross-origin isolation)',
+      details,
+    };
+  }
+
+  // Soft degradation signals
+  if (isIOS) {
+    return {
+      capability: 'degraded',
+      reason: 'iOS Safari has limited FFmpeg WebAssembly support — stitching may be slow or fail',
+      details,
+    };
+  }
+  if (estimatedMemoryMB !== undefined && estimatedMemoryMB < 2048) {
+    return {
+      capability: 'degraded',
+      reason: 'Low device memory — video stitching may fail on longer videos',
+      details,
+    };
+  }
+  if (!isCrossOriginIsolated) {
+    return {
+      capability: 'degraded',
+      reason: 'Page is not cross-origin isolated — SharedArrayBuffer may be restricted',
+      details,
+    };
+  }
+
+  return { capability: 'supported', details };
+}
+
+/**
  * Check if FFmpeg is supported in the current environment
+ * @deprecated Use checkFFmpegCapability() for more detail
  */
 export function isFFmpegSupported(): boolean {
-  return typeof SharedArrayBuffer !== 'undefined' && typeof WebAssembly !== 'undefined';
+  return checkFFmpegCapability().capability !== 'unsupported';
 }
 
 // ================================

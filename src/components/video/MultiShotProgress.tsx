@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import type { MultiShotStage, ShotStatus } from '@/lib/types';
+import type { FFmpegCapabilityResult } from '@/lib/ffmpeg/ffmpeg-stitch-service';
 
 interface MultiShotProgressProps {
   stage: MultiShotStage;
@@ -10,14 +11,20 @@ interface MultiShotProgressProps {
   message?: string;
   /** Whether audio is enabled (affects stage display) */
   hasAudio?: boolean;
+  /** Whether some shots failed but generation continued */
+  hasPartialFailure?: boolean;
+  /** Callback to retry all failed shots */
+  onRetryFailed?: () => void;
+  /** FFmpeg capability result for degraded warning */
+  ffmpegCapability?: FFmpegCapabilityResult | null;
 }
 
 /**
  * Multi-Shot Progress Component
  *
  * Displays a progress visualization for multi-shot video generation:
- * Without audio: 3 stages (Images → Videos → Stitch)
- * With audio: 4 stages (Images → Videos → Audio → Mix & Export)
+ * Without audio: 3 stages (Images -> Videos -> Stitch)
+ * With audio: 4 stages (Images -> Videos -> Audio -> Mix & Export)
  */
 export function MultiShotProgress({
   stage,
@@ -25,6 +32,9 @@ export function MultiShotProgress({
   progress,
   message,
   hasAudio = false,
+  hasPartialFailure = false,
+  onRetryFailed,
+  ffmpegCapability,
 }: MultiShotProgressProps) {
   // Determine which stage we're in
   const stageIndex = useMemo(() => {
@@ -75,21 +85,31 @@ export function MultiShotProgress({
   const stages = useMemo(() => {
     if (hasAudio) {
       return [
-        { label: 'Images', icon: '🖼️' },
-        { label: 'Videos', icon: '🎬' },
-        { label: 'Audio', icon: '🎵' },
-        { label: 'Mix & Export', icon: '✂️' },
+        { label: 'Images', icon: '\u{1F5BC}\uFE0F' },
+        { label: 'Videos', icon: '\u{1F3AC}' },
+        { label: 'Audio', icon: '\u{1F3B5}' },
+        { label: 'Mix & Export', icon: '\u2702\uFE0F' },
       ];
     }
     return [
-      { label: 'Generate Images', icon: '🖼️' },
-      { label: 'Generate Videos', icon: '🎬' },
-      { label: 'Stitch & Transitions', icon: '✂️' },
+      { label: 'Generate Images', icon: '\u{1F5BC}\uFE0F' },
+      { label: 'Generate Videos', icon: '\u{1F3AC}' },
+      { label: 'Stitch & Transitions', icon: '\u2702\uFE0F' },
     ];
   }, [hasAudio]);
 
   return (
     <div className="bg-white/5 rounded-xl p-6 border border-white/10 backdrop-blur-sm space-y-6">
+      {/* FFmpeg degraded capability warning */}
+      {ffmpegCapability?.capability === 'degraded' && (
+        <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-lg px-4 py-3 flex items-start gap-2">
+          <span className="text-yellow-400 text-sm mt-0.5">{'\u26A0\uFE0F'}</span>
+          <p className="text-yellow-400 text-sm">
+            {ffmpegCapability.reason}
+          </p>
+        </div>
+      )}
+
       {/* Overall Progress Bar */}
       <div className="space-y-2">
         <div className="flex justify-between items-center">
@@ -131,7 +151,7 @@ export function MultiShotProgress({
                   }
                 `}
               >
-                {isComplete ? '✓' : s.icon}
+                {isComplete ? '\u2713' : s.icon}
               </div>
               {/* Stage label */}
               <span
@@ -164,6 +184,18 @@ export function MultiShotProgress({
               <ShotProgressCard key={shot.shotNumber} shot={shot} stage={stage} />
             ))}
           </div>
+        </div>
+      )}
+
+      {/* Retry All Failed button */}
+      {hasPartialFailure && onRetryFailed && (
+        <div className="flex justify-center">
+          <button
+            onClick={onRetryFailed}
+            className="px-4 py-2 bg-gradient-to-r from-pink-500 to-fuchsia-500 text-white text-sm rounded-lg hover:from-pink-600 hover:to-fuchsia-600 transition-colors font-medium"
+          >
+            Retry All Failed
+          </button>
         </div>
       )}
     </div>
@@ -203,10 +235,10 @@ function ShotProgressCard({
           Shot {shot.shotNumber}
         </span>
         {shot.videoStatus === 'completed' && (
-          <span className="text-xs text-green-400">✓</span>
+          <span className="text-xs text-green-400">{'\u2713'}</span>
         )}
         {(shot.imageStatus === 'failed' || shot.videoStatus === 'failed') && (
-          <span className="text-xs text-red-400">✗</span>
+          <span className="text-xs text-red-400">{'\u2717'}</span>
         )}
       </div>
 

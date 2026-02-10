@@ -252,6 +252,13 @@ export function useOrchestrator() {
     [orchestrator]
   );
 
+  /**
+   * Cancel all in-flight orchestrator operations.
+   */
+  const cancelAll = useCallback(() => {
+    orchestrator.cancelAll();
+  }, [orchestrator]);
+
   return {
     // Methods
     sendMessage,
@@ -259,6 +266,7 @@ export function useOrchestrator() {
     generateBeats,
     generateProduction,
     generateVideo,
+    cancelAll,
     // State helpers
     orchestrator,
     isLocked: orchestrator.isLocked,

@@ -64,6 +64,7 @@ export class WizardOrchestrator extends EventEmitter {
   private config: Required<OrchestratorConfig>;
   private lock: Promise<void> = Promise.resolve();
   private _isLocked = false;
+  private activeControllers: AbortController[] = [];
 
   constructor(config: OrchestratorConfig = {}) {
     super();
@@ -103,11 +104,28 @@ export class WizardOrchestrator extends EventEmitter {
     cleanup: () => void;
   } {
     const controller = new AbortController();
+    this.activeControllers.push(controller);
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     return {
       controller,
-      cleanup: () => clearTimeout(timeoutId),
+      cleanup: () => {
+        clearTimeout(timeoutId);
+        const idx = this.activeControllers.indexOf(controller);
+        if (idx !== -1) this.activeControllers.splice(idx, 1);
+      },
     };
+  }
+
+  /**
+   * Cancel all active operations and reset the lock.
+   */
+  cancelAll(): void {
+    for (const ctrl of this.activeControllers) {
+      ctrl.abort();
+    }
+    this.activeControllers = [];
+    this._isLocked = false;
+    this.lock = Promise.resolve();
   }
 
   /**
