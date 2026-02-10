@@ -76,7 +76,7 @@ export class FalImageProvider implements ImageProvider {
       throw new Error('fal.ai is not configured. Set FAL_KEY environment variable.');
     }
 
-    const model = (options.model as FalModel) || 'flux-dev';
+    const model = (options.model as FalModel) || 'nano-banana-pro';
     const endpoint = FAL_MODEL_ENDPOINTS[model];
 
     if (!endpoint) {

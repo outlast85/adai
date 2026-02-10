@@ -32,7 +32,7 @@ export default function StoryboardPage() {
 
   const { generateBeats } = useOrchestrator();
 
-  const [selectedModel, setSelectedModel] = useState<ImageModel>('flux-dev');
+  const [selectedModel, setSelectedModel] = useState<ImageModel>('nano-banana-pro');
 
   useEffect(() => {
     setCurrentStep(5);
