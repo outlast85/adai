@@ -180,9 +180,14 @@ describe('chat-service', () => {
       // Should have system message + 3 chat messages
       expect(openaiMessages).toHaveLength(4);
       expect(openaiMessages[0].role).toBe('system');
-      expect(openaiMessages[1]).toEqual({ role: 'user', content: 'Hello' });
+      // User messages are sanitized (wrapped in delimiters)
+      expect(openaiMessages[1].role).toBe('user');
+      expect(openaiMessages[1].content).toContain('Hello');
+      expect(openaiMessages[1].content).toContain('<<<USER_INPUT>>>');
       expect(openaiMessages[2]).toEqual({ role: 'assistant', content: 'Hi there!' });
-      expect(openaiMessages[3]).toEqual({ role: 'user', content: 'Tell me more' });
+      expect(openaiMessages[3].role).toBe('user');
+      expect(openaiMessages[3].content).toContain('Tell me more');
+      expect(openaiMessages[3].content).toContain('<<<USER_INPUT>>>');
     });
 
     it('should handle empty streaming response', async () => {

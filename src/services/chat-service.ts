@@ -1,6 +1,7 @@
 import { openai } from '@/lib/openai/client';
 import { loadPrompt } from '@/lib/prompts/loader';
 import { getAgentModel } from '@/lib/config/ai-models';
+import { sanitizeForPrompt } from '@/lib/security/prompt-sanitizer';
 import type { Message, DiscoveryData } from '@/lib/types';
 
 /**
@@ -22,7 +23,7 @@ export async function* streamChat(
 
   // Append discoveryData to system prompt if present
   if (discoveryData && Object.keys(discoveryData).length > 0) {
-    systemPrompt += `\n\n## Information Gathered So Far\n${JSON.stringify(discoveryData, null, 2)}\n\nDo not ask again for information that has already been provided.`;
+    systemPrompt += `\n\n## Information Gathered So Far\n${sanitizeForPrompt(JSON.stringify(discoveryData, null, 2))}\n\nDo not ask again for information that has already been provided.`;
   }
 
   // Create streaming request to OpenAI
@@ -34,7 +35,7 @@ export async function* streamChat(
       { role: 'system', content: systemPrompt },
       ...messages.map((m) => ({
         role: m.role as 'user' | 'assistant',
-        content: m.content,
+        content: m.role === 'user' ? sanitizeForPrompt(m.content) : m.content,
       })),
     ],
   });

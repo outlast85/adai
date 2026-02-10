@@ -32,14 +32,14 @@ export default function RootLayout({
             window.__errors.push(msg + ' at ' + url + ':' + line);
             var d = document.getElementById('__debug_errors');
             if (!d) { d = document.createElement('div'); d.id = '__debug_errors'; d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:red;color:white;padding:12px;font-size:14px;max-height:50vh;overflow:auto;'; document.body.appendChild(d); }
-            d.innerHTML = '<b>JS ERROR:</b><br>' + window.__errors.join('<br>');
+            d.textContent = 'JS ERROR: ' + window.__errors.join(' | ');
           };
           window.onunhandledrejection = function(e) {
             var msg = e.reason ? (e.reason.message || String(e.reason)) : 'Unknown rejection';
             window.__errors.push('Promise: ' + msg);
             var d = document.getElementById('__debug_errors');
             if (!d) { d = document.createElement('div'); d.id = '__debug_errors'; d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:red;color:white;padding:12px;font-size:14px;max-height:50vh;overflow:auto;'; document.body.appendChild(d); }
-            d.innerHTML = '<b>JS ERROR:</b><br>' + window.__errors.join('<br>');
+            d.textContent = 'JS ERROR: ' + window.__errors.join(' | ');
           };
         `}} />
         )}

@@ -1,6 +1,7 @@
 import { openai } from '@/lib/openai/client';
 import { loadPrompt } from '@/lib/prompts/loader';
 import { getAgentModel } from '@/lib/config/ai-models';
+import { sanitizeForPrompt } from '@/lib/security/prompt-sanitizer';
 import {
   ScenariosResponseSchema,
   type CreativeBrief,
@@ -47,14 +48,14 @@ function buildUserPrompt(input: GenerateScenariosInput): string {
 
   let userPrompt = `Generate 3 video ad scenarios based on this Creative Brief:
 
-**Marketing Goal:** ${creativeBrief.marketingGoal}
-**Brand:** ${creativeBrief.brandName}
-**Product/Service:** ${creativeBrief.product}
-**Industry:** ${creativeBrief.industry}
-**Target Audience:** ${creativeBrief.targetAudience}
-**Platform:** ${creativeBrief.platform}
-**Tone/Style:** ${creativeBrief.tone}
-${creativeBrief.additionalNotes ? `**Additional Notes:** ${creativeBrief.additionalNotes}` : ''}
+**Marketing Goal:** ${sanitizeForPrompt(creativeBrief.marketingGoal)}
+**Brand:** ${sanitizeForPrompt(creativeBrief.brandName)}
+**Product/Service:** ${sanitizeForPrompt(creativeBrief.product)}
+**Industry:** ${sanitizeForPrompt(creativeBrief.industry)}
+**Target Audience:** ${sanitizeForPrompt(creativeBrief.targetAudience)}
+**Platform:** ${sanitizeForPrompt(creativeBrief.platform)}
+**Tone/Style:** ${sanitizeForPrompt(creativeBrief.tone)}
+${creativeBrief.additionalNotes ? `**Additional Notes:** ${sanitizeForPrompt(creativeBrief.additionalNotes)}` : ''}
 
 **VIDEO DURATION:** 10 seconds`;
 
@@ -66,7 +67,7 @@ ${creativeBrief.additionalNotes ? `**Additional Notes:** ${creativeBrief.additio
       'logo': 'Brand logo',
     };
     const typeLabel = typeLabels[image.imageType] || 'Image';
-    const description = image.description ? ` - "${image.description}"` : '';
+    const description = image.description ? ` - "${sanitizeForPrompt(image.description)}"` : '';
 
     // Type-specific placement instructions
     const placementInstructions = image.imageType === 'product'
@@ -101,7 +102,7 @@ ${placementInstructions}
   // Add revision context if this is a feedback request
   if (feedback && previousScenarios && previousScenarios.length > 0) {
     const previousTitles = previousScenarios
-      .map((s) => `- "${s.title}": ${s.conceptOverview}`)
+      .map((s) => `- "${sanitizeForPrompt(s.title)}": ${sanitizeForPrompt(s.conceptOverview)}`)
       .join('\n');
     userPrompt += `
 
@@ -113,7 +114,7 @@ The client reviewed the previous scenarios and wants something different.
 **Previous scenarios (DO NOT repeat these concepts):**
 ${previousTitles}
 
-**Client feedback:** "${feedback}"
+**Client feedback:** "${sanitizeForPrompt(feedback)}"
 
 Generate 3 NEW and DIFFERENT scenarios that address this feedback. Do not repeat or slightly modify the previous concepts.`;
   }

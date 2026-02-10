@@ -1,6 +1,7 @@
 import { openai } from '@/lib/openai/client';
 import { loadPrompt } from '@/lib/prompts/loader';
 import { getAgentModel } from '@/lib/config/ai-models';
+import { sanitizeForPrompt } from '@/lib/security/prompt-sanitizer';
 import { parseCarmenOutput } from '@/lib/carmen-parser';
 import type {
   CreativeBrief,
@@ -94,7 +95,7 @@ export async function* streamProductionPrompt(
       logo: 'Brand logo',
     };
     const typeLabel = typeLabels[image.imageType] || 'Image';
-    const description = image.description ? ` - "${image.description}"` : '';
+    const description = image.description ? ` - "${sanitizeForPrompt(image.description)}"` : '';
 
     // Type-specific placement instructions
     const placementInstructions = image.imageType === 'product'
@@ -130,32 +131,32 @@ ${placementInstructions}
 
   // Build script section based on format
   const scriptSection = isNewFormat
-    ? `**Title:** ${scenario.title}
+    ? `**Title:** ${sanitizeForPrompt(scenario.title)}
 
-**Concept:** ${scenario.conceptOverview}
+**Concept:** ${sanitizeForPrompt(scenario.conceptOverview)}
 
-**Hook (0-2s):** "${scenario.hook}"
+**Hook (0-2s):** "${sanitizeForPrompt(scenario.hook)}"
 
 **Scene Description (ONE continuous scene):**
-${scenario.sceneDescription}
+${sanitizeForPrompt(scenario.sceneDescription)}
 
 **Spoken Line:**
-"${scenario.spokenLine}"
+"${sanitizeForPrompt(scenario.spokenLine)}"
 
 **On-Screen Text:**
-${scenario.onScreenText}
+${sanitizeForPrompt(scenario.onScreenText)}
 
-**CTA (7-10s):** ${scenario.cta}`
-    : `**Title:** ${scenario.title}
+**CTA (7-10s):** ${sanitizeForPrompt(scenario.cta)}`
+    : `**Title:** ${sanitizeForPrompt(scenario.title)}
 
-**Concept:** ${scenario.conceptOverview}
+**Concept:** ${sanitizeForPrompt(scenario.conceptOverview)}
 
-**Hook:** "${scenario.hook}"
+**Hook:** "${sanitizeForPrompt(scenario.hook)}"
 
 **Script:**
-${(scenario as unknown as { script?: string }).script || 'No script provided'}
+${sanitizeForPrompt((scenario as unknown as { script?: string }).script || 'No script provided')}
 
-**CTA:** ${scenario.cta}`;
+**CTA:** ${sanitizeForPrompt(scenario.cta)}`;
 
   // Build user prompt with scenario and creative brief fields
   const userPrompt = `Create production-ready AI video prompts for this approved ${isNewFormat ? 'single-scene ' : ''}ad script:
@@ -165,11 +166,11 @@ ${(scenario as unknown as { script?: string }).script || 'No script provided'}
 ${scriptSection}
 
 ## Context
-- **Platform:** ${creativeBrief.platform}
-- **Tone/Style:** ${creativeBrief.tone}
-- **Target Audience:** ${creativeBrief.targetAudience}
-- **Brand:** ${creativeBrief.brandName}
-- **Product:** ${creativeBrief.product}
+- **Platform:** ${sanitizeForPrompt(creativeBrief.platform)}
+- **Tone/Style:** ${sanitizeForPrompt(creativeBrief.tone)}
+- **Target Audience:** ${sanitizeForPrompt(creativeBrief.targetAudience)}
+- **Brand:** ${sanitizeForPrompt(creativeBrief.brandName)}
+- **Product:** ${sanitizeForPrompt(creativeBrief.product)}
 ${imageContextSection}
 
 ## Requirements

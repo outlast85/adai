@@ -1,6 +1,7 @@
 import { openai } from '@/lib/openai/client';
 import { loadPrompt } from '@/lib/prompts/loader';
 import { getAgentModel } from '@/lib/config/ai-models';
+import { sanitizeForPrompt } from '@/lib/security/prompt-sanitizer';
 import {
   BeatsResponseSchema,
   type Scenario,
@@ -46,14 +47,14 @@ function buildUserPrompt(input: GenerateBeatsInput): string {
   let userPrompt = `Generate visual beats for this video ad scenario:
 
 **Scenario ID:** ${scenario.id}
-**Title:** ${scenario.title}
-**Concept Overview:** ${scenario.conceptOverview}
-**Hook:** ${scenario.hook}
-**Scene Description:** ${scenario.sceneDescription}
-**Spoken Line:** ${scenario.spokenLine}
-**On-Screen Text:** ${scenario.onScreenText}
-**CTA:** ${scenario.cta}
-**Platform Notes:** ${scenario.platformNotes}
+**Title:** ${sanitizeForPrompt(scenario.title)}
+**Concept Overview:** ${sanitizeForPrompt(scenario.conceptOverview)}
+**Hook:** ${sanitizeForPrompt(scenario.hook)}
+**Scene Description:** ${sanitizeForPrompt(scenario.sceneDescription)}
+**Spoken Line:** ${sanitizeForPrompt(scenario.spokenLine)}
+**On-Screen Text:** ${sanitizeForPrompt(scenario.onScreenText)}
+**CTA:** ${sanitizeForPrompt(scenario.cta)}
+**Platform Notes:** ${sanitizeForPrompt(scenario.platformNotes)}
 
 **VIDEO DURATION:** 10 seconds (single continuous scene)`;
 
@@ -65,7 +66,7 @@ function buildUserPrompt(input: GenerateBeatsInput): string {
       'logo': 'Brand logo',
     };
     const typeLabel = typeLabels[image.imageType] || 'Image';
-    const description = image.description ? ` - "${image.description}"` : '';
+    const description = image.description ? ` - "${sanitizeForPrompt(image.description)}"` : '';
 
     // Type-specific placement instructions
     const placementInstructions = image.imageType === 'product'
