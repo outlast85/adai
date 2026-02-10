@@ -16,6 +16,8 @@ interface VideoGenerationOptions {
   aspectRatio?: string;
   cfgScale?: number;
   negativePrompt?: string;
+  cameraControl?: string;
+  advancedCameraControl?: Record<string, number>;
 }
 
 interface OmniVideoOptions extends VideoGenerationOptions {

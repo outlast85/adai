@@ -35,7 +35,7 @@ export interface ImageContext {
  * Input for production prompt generation (supports both single and multi-scene)
  */
 export interface ProductionInput {
-  scenario: Scenario | MultiSceneScenario;
+  scenario: Scenario;
   creativeBrief: CreativeBrief;
   imageContext?: ImageContext;
 }
@@ -54,7 +54,7 @@ export interface ProductionPromptResult {
 export interface MultiSceneProductionResult {
   prompt: string;
   negativePrompt?: string;
-  sceneBreakdown: SceneBreakdown[];
+  sceneBreakdown: { sceneNumber: number; prompt: string }[];
 }
 
 

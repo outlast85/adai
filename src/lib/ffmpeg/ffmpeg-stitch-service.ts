@@ -266,7 +266,7 @@ export async function stitchVideos(options: StitchOptions): Promise<StitchResult
   }
 
   // Create blob and data URL
-  const blob = new Blob([outputBytes], { type: 'video/mp4' });
+  const blob = new Blob([outputBytes as BlobPart], { type: 'video/mp4' });
   const dataUrl = URL.createObjectURL(blob);
 
   // Calculate approximate duration
@@ -347,7 +347,7 @@ export async function concatenateVideos(
     await ffmpeg.deleteFile('output.mp4');
   } catch {}
 
-  const blob = new Blob([outputBytes], { type: 'video/mp4' });
+  const blob = new Blob([outputBytes as BlobPart], { type: 'video/mp4' });
   const dataUrl = URL.createObjectURL(blob);
 
   onProgress?.(100);
@@ -652,7 +652,7 @@ export async function mixAudioIntoVideo(options: AudioMixOptions): Promise<Audio
   }
 
   // Create blob and URL
-  const blob = new Blob([outputBytes], { type: 'video/mp4' });
+  const blob = new Blob([outputBytes as BlobPart], { type: 'video/mp4' });
   const url = URL.createObjectURL(blob);
 
   onProgress?.(100);
