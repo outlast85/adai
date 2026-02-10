@@ -23,6 +23,14 @@ const securityHeaders = [
     key: "Permissions-Policy",
     value: "camera=(), microphone=(), geolocation=()",
   },
+  {
+    key: "Cross-Origin-Opener-Policy",
+    value: "same-origin",
+  },
+  {
+    key: "Cross-Origin-Embedder-Policy",
+    value: "credentialless",
+  },
   ...(!isDev
     ? [
         {
@@ -33,7 +41,7 @@ const securityHeaders = [
             "style-src 'self' 'unsafe-inline'",
             "img-src 'self' data: blob: https:",
             "font-src 'self' data:",
-            "connect-src 'self' https://api.openai.com https://api.klingai.com https://api.higgsfield.ai https://*.fal.ai",
+            "connect-src 'self' https://api.openai.com https://api.klingai.com https://api.higgsfield.ai https://*.fal.ai https://unpkg.com",
             "media-src 'self' blob: https:",
             "worker-src 'self' blob:",
             "frame-src 'none'",
