@@ -1,0 +1,33 @@
+// Re-export all types and schemas from the schemas module for backwards compatibility
+export {
+  // Schemas
+  ConversationStageSchema,
+  DiscoveryDataSchema,
+  CreativeBriefSchema,
+  ScenarioSchema,
+  ScenariosResponseSchema,
+  MessageSchema,
+  StructuredChoiceSchema,
+  VideoStatusSchema,
+  VideoJobSchema,
+  GeneratedVideoSchema,
+  VideoGenerationOptionsSchema,
+  ImageRoleSchema,
+  ImageUploadSchema,
+  ProductionPromptResultSchema,
+  // Types
+  type ConversationStage,
+  type DiscoveryData,
+  type CreativeBrief,
+  type Scenario,
+  type ScenariosResponse,
+  type Message,
+  type StructuredChoice,
+  type VideoStatus,
+  type VideoJob,
+  type GeneratedVideo,
+  type VideoGenerationOptions,
+  type ImageRole,
+  type ImageUpload,
+  type ProductionPromptResult,
+} from '../schemas';

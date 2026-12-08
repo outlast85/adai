@@ -1,0 +1,373 @@
+/* ============================================
+   THEME A: DARK CINEMA PREMIUM
+   Dramatic dark theme with gold accents
+   and glass-morphism effects
+   ============================================ */
+
+:root {
+  /* Core Dark Palette */
+  --cinema-bg-primary: #0a0a0f;
+  --cinema-bg-secondary: #12121a;
+  --cinema-bg-tertiary: #1a1a24;
+  --cinema-bg-card: rgba(26, 26, 36, 0.8);
+  --cinema-bg-glass: rgba(255, 255, 255, 0.05);
+
+  /* Gold/Amber Accents */
+  --cinema-gold: #d4a853;
+  --cinema-gold-light: #e8c87a;
+  --cinema-gold-dark: #b8923a;
+  --cinema-amber: #f59e0b;
+
+  /* Cyan Accents */
+  --cinema-cyan: #22d3ee;
+  --cinema-cyan-light: #67e8f9;
+  --cinema-cyan-dark: #06b6d4;
+
+  /* Text */
+  --cinema-text-primary: #ffffff;
+  --cinema-text-secondary: #a1a1aa;
+  --cinema-text-tertiary: #71717a;
+  --cinema-text-muted: #52525b;
+
+  /* Borders */
+  --cinema-border: rgba(255, 255, 255, 0.1);
+  --cinema-border-highlight: rgba(212, 168, 83, 0.3);
+
+  /* Gradients */
+  --cinema-gradient-gold: linear-gradient(135deg, #d4a853 0%, #f59e0b 50%, #d4a853 100%);
+  --cinema-gradient-dark: linear-gradient(180deg, #12121a 0%, #0a0a0f 100%);
+  --cinema-gradient-glass: linear-gradient(135deg, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0.02) 100%);
+
+  /* Shadows */
+  --cinema-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --cinema-shadow-md: 0 4px 20px rgba(0, 0, 0, 0.5);
+  --cinema-shadow-lg: 0 8px 40px rgba(0, 0, 0, 0.6);
+  --cinema-shadow-glow: 0 0 30px rgba(212, 168, 83, 0.2);
+}
+
+/* Base Theme A Styles */
+.theme-cinema {
+  background: var(--cinema-bg-primary);
+  color: var(--cinema-text-primary);
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+/* Glass Card Effect */
+.theme-cinema .glass-card {
+  background: var(--cinema-bg-glass);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--cinema-border);
+  border-radius: 16px;
+  box-shadow: var(--cinema-shadow-md);
+}
+
+.theme-cinema .glass-card-gold {
+  background: var(--cinema-bg-glass);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--cinema-border-highlight);
+  border-radius: 16px;
+  box-shadow: var(--cinema-shadow-glow);
+}
+
+/* Premium Button */
+.theme-cinema .btn-premium {
+  background: var(--cinema-gradient-gold);
+  color: #0a0a0f;
+  font-weight: 600;
+  padding: 12px 32px;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 14px;
+}
+
+.theme-cinema .btn-premium:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--cinema-shadow-glow), 0 10px 30px rgba(212, 168, 83, 0.3);
+}
+
+.theme-cinema .btn-secondary {
+  background: transparent;
+  color: var(--cinema-text-secondary);
+  border: 1px solid var(--cinema-border);
+  padding: 12px 32px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.theme-cinema .btn-secondary:hover {
+  border-color: var(--cinema-gold);
+  color: var(--cinema-gold);
+}
+
+/* Input Fields */
+.theme-cinema .input-cinema {
+  background: var(--cinema-bg-tertiary);
+  border: 1px solid var(--cinema-border);
+  border-radius: 8px;
+  padding: 14px 18px;
+  color: var(--cinema-text-primary);
+  font-size: 15px;
+  transition: all 0.3s ease;
+}
+
+.theme-cinema .input-cinema:focus {
+  outline: none;
+  border-color: var(--cinema-gold);
+  box-shadow: 0 0 0 3px rgba(212, 168, 83, 0.15);
+}
+
+.theme-cinema .input-cinema::placeholder {
+  color: var(--cinema-text-muted);
+}
+
+/* Progress Steps */
+.theme-cinema .step-indicator {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 14px;
+  transition: all 0.3s ease;
+}
+
+.theme-cinema .step-indicator.completed {
+  background: var(--cinema-gradient-gold);
+  color: #0a0a0f;
+}
+
+.theme-cinema .step-indicator.active {
+  background: var(--cinema-bg-tertiary);
+  border: 2px solid var(--cinema-gold);
+  color: var(--cinema-gold);
+}
+
+.theme-cinema .step-indicator.pending {
+  background: var(--cinema-bg-tertiary);
+  border: 1px solid var(--cinema-border);
+  color: var(--cinema-text-muted);
+}
+
+/* Chat Messages */
+.theme-cinema .message-user {
+  background: var(--cinema-gradient-gold);
+  color: #0a0a0f;
+  border-radius: 16px 16px 4px 16px;
+  padding: 14px 18px;
+  max-width: 80%;
+  margin-left: auto;
+}
+
+.theme-cinema .message-assistant {
+  background: var(--cinema-bg-glass);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--cinema-border);
+  color: var(--cinema-text-primary);
+  border-radius: 16px 16px 16px 4px;
+  padding: 14px 18px;
+  max-width: 80%;
+}
+
+/* Scenario Cards */
+.theme-cinema .scenario-card {
+  background: var(--cinema-bg-card);
+  border: 1px solid var(--cinema-border);
+  border-radius: 16px;
+  padding: 24px;
+  cursor: pointer;
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+.theme-cinema .scenario-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--cinema-gradient-gold);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.theme-cinema .scenario-card:hover {
+  border-color: var(--cinema-border-highlight);
+  transform: translateY(-4px);
+  box-shadow: var(--cinema-shadow-lg);
+}
+
+.theme-cinema .scenario-card:hover::before {
+  opacity: 1;
+}
+
+.theme-cinema .scenario-card.selected {
+  border-color: var(--cinema-gold);
+  box-shadow: var(--cinema-shadow-glow);
+}
+
+.theme-cinema .scenario-card.selected::before {
+  opacity: 1;
+}
+
+/* Video Player Container */
+.theme-cinema .video-container {
+  background: #000;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: var(--cinema-shadow-lg);
+  border: 1px solid var(--cinema-border);
+}
+
+.theme-cinema .video-controls {
+  background: linear-gradient(0deg, rgba(0,0,0,0.9) 0%, transparent 100%);
+  padding: 20px;
+}
+
+.theme-cinema .progress-bar {
+  height: 4px;
+  background: var(--cinema-bg-tertiary);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.theme-cinema .progress-bar-fill {
+  height: 100%;
+  background: var(--cinema-gradient-gold);
+  border-radius: 2px;
+  transition: width 0.1s linear;
+}
+
+/* Sidebar */
+.theme-cinema .sidebar {
+  background: var(--cinema-bg-secondary);
+  border-right: 1px solid var(--cinema-border);
+  padding: 32px 24px;
+}
+
+/* Logo/Brand */
+.theme-cinema .brand-logo {
+  font-size: 28px;
+  font-weight: 700;
+  background: var(--cinema-gradient-gold);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  letter-spacing: -0.02em;
+}
+
+/* Badges */
+.theme-cinema .badge-gold {
+  background: rgba(212, 168, 83, 0.15);
+  color: var(--cinema-gold);
+  border: 1px solid rgba(212, 168, 83, 0.3);
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.theme-cinema .badge-cyan {
+  background: rgba(34, 211, 238, 0.15);
+  color: var(--cinema-cyan);
+  border: 1px solid rgba(34, 211, 238, 0.3);
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Loading Animation */
+.theme-cinema .loading-ring {
+  width: 48px;
+  height: 48px;
+  border: 3px solid var(--cinema-bg-tertiary);
+  border-top-color: var(--cinema-gold);
+  border-radius: 50%;
+  animation: cinema-spin 1s linear infinite;
+}
+
+@keyframes cinema-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Typography */
+.theme-cinema h1 {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.theme-cinema h2 {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.theme-cinema h3 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.theme-cinema .text-secondary {
+  color: var(--cinema-text-secondary);
+}
+
+.theme-cinema .text-muted {
+  color: var(--cinema-text-muted);
+}
+
+/* Dividers */
+.theme-cinema .divider {
+  height: 1px;
+  background: var(--cinema-border);
+}
+
+/* Image Upload Zone */
+.theme-cinema .upload-zone {
+  border: 2px dashed var(--cinema-border);
+  border-radius: 16px;
+  padding: 48px;
+  text-align: center;
+  transition: all 0.3s ease;
+  background: var(--cinema-bg-tertiary);
+}
+
+.theme-cinema .upload-zone:hover {
+  border-color: var(--cinema-gold);
+  background: rgba(212, 168, 83, 0.05);
+}
+
+.theme-cinema .upload-zone.active {
+  border-color: var(--cinema-gold);
+  background: rgba(212, 168, 83, 0.1);
+}
+
+/* Scrollbar */
+.theme-cinema ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.theme-cinema ::-webkit-scrollbar-track {
+  background: var(--cinema-bg-tertiary);
+}
+
+.theme-cinema ::-webkit-scrollbar-thumb {
+  background: var(--cinema-text-muted);
+  border-radius: 4px;
+}
+
+.theme-cinema ::-webkit-scrollbar-thumb:hover {
+  background: var(--cinema-text-secondary);
+}

@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+/* Studio Neon Theme - Deep purple-black with pink/magenta accents */
+:root {
+  --neon-bg-primary: #0f0f1a;
+  --neon-bg-secondary: #1a1a2e;
+  --neon-bg-tertiary: #12121f;
+  --neon-accent-pink: #ec4899;
+  --neon-accent-fuchsia: #d946ef;
+  --neon-glass-bg: rgba(255, 255, 255, 0.05);
+  --neon-glass-border: rgba(255, 255, 255, 0.1);
+}
+
+/* Glass morphism utility */
+.glass-card {
+  background: var(--neon-glass-bg);
+  border: 1px solid var(--neon-glass-border);
+  backdrop-filter: blur(8px);
+}
+
+/* Neon glow effects */
+.neon-glow-pink {
+  box-shadow: 0 0 20px rgba(236, 72, 153, 0.3);
+}
+
+/* Pink gradient utility */
+.bg-neon-gradient {
+  background: linear-gradient(135deg, var(--neon-accent-pink), var(--neon-accent-fuchsia));
+}
